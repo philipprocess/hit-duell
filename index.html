@@ -208,7 +208,7 @@ const shuffle = a => { for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.ra
 function buildPlan(n){
   const used = new Set(), plan = [];
   while (plan.length < n) {
-    const pass = shuffle(YEARS.slice()).slice(0, Math.min(YEARS.length, n - plan.length)).sort((a,b)=>a-b);
+    const pass = shuffle(YEARS.slice()).slice(0, Math.min(YEARS.length, n - plan.length));
     for (const y of pass) {
       const pool = SONGS[y].filter(s => !used.has(s.id));
       if (pool.length < 5) continue;
