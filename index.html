@@ -300,13 +300,16 @@ function bindKick(){ const c=document.getElementById('pchips'); if(!c) return; c
   if (armedKick !== id) { armedKick = id; clearTimeout(armedT); armedT = setTimeout(()=>{ armedKick=null; render(); }, 4000); render(); return; }
   armedKick = null; removePlayer(id); }; }
 function votesNow(){ return (room.votes && room.votes[room.meta.round]) || {}; }
-let revealing = false;
-async function hostTick(){
-  const m = room.meta;
-  if (m.status === 'question' && !revealing) {
-    const act = activePlayers(), v = votesNow();
-    if (act.length && act.every(([id]) => v[id] !== undefined)) { revealing = true; await reveal(); revealing = false; }
-  }
+let revealing = false, revealTimer = null;
+const REVEAL_DELAY = 3000;
+const allVoted = () => { const act = activePlayers(), v = votesNow(); return act.length > 0 && act.every(([id]) => v[id] !== undefined); };
+function hostTick(){
+  const ready = room.meta.status === 'question' && allVoted();
+  if (!ready) { clearTimeout(revealTimer); revealTimer = null; return; }
+  if (revealTimer || revealing) return;
+  const r = room.meta.round;
+  revealTimer = setTimeout(async () => { revealTimer = null;
+    if (room && room.meta.status === 'question' && room.meta.round === r && allVoted() && !revealing) { revealing = true; try { await reveal(); } finally { revealing = false; } } }, REVEAL_DELAY);
 }
 async function startGame(){
   const plan = buildPlan(room.meta.rounds);
@@ -332,7 +335,8 @@ async function nextRound(){
 }
 async function vote(i){
   if (room.meta.status !== 'question') return;
-  await store.update(code, { ['votes/'+room.meta.round+'/'+pid]: { c:i, t:Date.now() } });
+  const cur = votesNow()[pid];
+  await store.update(code, { ['votes/'+room.meta.round+'/'+pid]: cur && cur.c === i ? null : { c:i, t:Date.now() } });
 }
 async function backToLobby(){ await store.update(code, { 'meta/status':'lobby', 'meta/round':0, plan:null, votes:null }); }
 let wake = null;
@@ -454,7 +458,7 @@ function hostQuestion(){
       <div class="sep"></div>
       <p><b>${n} von ${ps.length}</b> haben getippt</p>
       ${hostChips(v)}
-      <p class="hint" style="margin-top:10px">Aufgedeckt wird automatisch, sobald alle getippt haben. Ist jemand gegangen, kannst du ihn mit × entfernen.</p>
+      <p class="hint" style="margin-top:10px">${allVoted()?'<b style="color:var(--gold)">Alle haben getippt – gleich wird aufgedeckt.</b>':'Aufgedeckt wird automatisch, sobald alle getippt haben. Ist jemand gegangen, kannst du ihn mit × entfernen. Deinen Tipp nimmst du mit nochmal Antippen zurück.'}</p>
     </div></section>`;
   bindKick();
   document.getElementById('mine').onclick = e => { const b=e.target.closest('button.tip'); if(b) vote(+b.dataset.i); };
@@ -505,10 +509,10 @@ function voteBtn(id, i, myVote){
 function playerQuestion(){
   const m = room.meta, q = room.plan[m.round], v = votesNow(), mine = v[pid];
   $app.innerHTML = top() + `<div class="yearbox" style="margin-bottom:14px">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
-    <p><b>${mine?'Getippt – du kannst noch ändern, bis aufgedeckt wird.':'Welcher Song hat die meisten Streams?'}</b></p>
+    <p><b>${mine?'Getippt!':'Welcher Song hat die meisten Streams?'}</b>${mine?' <span class="mute">Anderen Song antippen zum Ändern, denselben nochmal zum Zurücknehmen.</span>':''}</p>
     <div class="songs" id="opts">${q.s.map((id,i)=>voteBtn(id,i,mine)).join('')}</div>
     <div class="sep"></div>${voteStatus(v)}
-    <p class="hint" style="margin-top:10px">Aufgedeckt wird, sobald alle getippt haben.</p>`;
+    <p class="hint" style="margin-top:10px">${allVoted()?'<b style="color:var(--gold)">Alle haben getippt – gleich wird aufgedeckt.</b> Ändern geht noch kurz.':'Aufgedeckt wird, sobald alle getippt haben.'}</p>`;
   document.getElementById('opts').onclick = e => { const b=e.target.closest('button.song'); if(b){ vote(+b.dataset.i); if (navigator.vibrate) navigator.vibrate(20); } };
 }
 function playerReveal(){
