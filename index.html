@@ -61,7 +61,8 @@ p{margin:0 0 12px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700;display:inline-flex;gap:6px;align-items:center}
 .chip.done{border-color:var(--ok);color:var(--ok)}
-.chip.off{opacity:.45}
+.chip.off{opacity:.6}
+.kick{border:0;background:var(--line);border-radius:999px;min-width:28px;height:28px;margin-left:4px;font-weight:800;font-size:14px;padding:0 8px;color:var(--ink)}
 .stage{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
 .yearbox{display:grid;justify-items:center;gap:8px;position:sticky;top:12px}
 .rnd{font-weight:700;color:var(--mute);font-size:15px}
@@ -243,7 +244,17 @@ function enter(c){
     render();
   });
 }
-function activePlayers(){ return Object.entries(room.players||{}).filter(([,p]) => p.on !== false && p.name); }
+function activePlayers(){ return Object.entries(room.players||{}).filter(([,p]) => p.name); }
+let armedKick = null, armedT = null;
+async function removePlayer(id){ await store.update(code, { ['players/'+id]: null, ['votes/'+room.meta.round+'/'+id]: null }); }
+function hostChips(v){
+  return '<div class="chips" id="pchips">' + activePlayers().map(([id,p]) => { const done = v && v[id] !== undefined;
+    const kick = id !== pid ? `<button class="kick" data-kick="${esc(id)}" aria-label="${esc(p.name)} entfernen">${armedKick===id?'Wirklich entfernen?':'×'}</button>` : '';
+    return `<span class="chip${done?' done':''}${p.on===false?' off':''}">${done?'✓ ':''}${esc(p.name)}${id===pid?' (du)':''}${p.on===false?' · offline':''}${kick}</span>`; }).join('') + '</div>';
+}
+function bindKick(){ const c=document.getElementById('pchips'); if(!c) return; c.onclick = e => { const b=e.target.closest('[data-kick]'); if(!b) return; const id=b.dataset.kick;
+  if (armedKick !== id) { armedKick = id; clearTimeout(armedT); armedT = setTimeout(()=>{ armedKick=null; render(); }, 4000); render(); return; }
+  armedKick = null; removePlayer(id); }; }
 function votesNow(){ return (room.votes && room.votes[room.meta.round]) || {}; }
 let revealing = false;
 async function hostTick(){
@@ -367,7 +378,7 @@ function hostLobby(){
     <div>
       <h1>Lobby</h1>
       <p class="mute">${ps.length ? ps.length + (ps.length===1?' Person ist':' Personen sind') + ' dabei.' : 'Warte auf Mitspieler …'}</p>
-      <div class="chips">${ps.map(([id,p])=>`<span class="chip">${esc(p.name)}${id===pid?' (du)':''}</span>`).join('')}</div>
+      ${hostChips(null)}
       <div class="sep"></div>
       <div class="field"><label>Runden</label><div class="seg" id="rounds">${[10,20,30,40,50].map(n=>`<button aria-pressed="${n===room.meta.rounds}" data-n="${n}">${n}</button>`).join('')}</div></div>
       <button class="btn block" id="go" ${ps.length?'':'disabled'}>Spiel starten</button>
@@ -376,6 +387,7 @@ function hostLobby(){
   try { new QRCode(document.getElementById('qr'), { text: joinUrl(), width: 440, height: 440, correctLevel: QRCode.CorrectLevel.M }); } catch(e) {}
   document.getElementById('rounds').onclick = e => { const b=e.target.closest('button'); if(b) store.update(code, {'meta/rounds': +b.dataset.n}); };
   document.getElementById('go').onclick = e => { e.target.disabled = true; startGame(); };
+  bindKick();
 }
 function songRow(id, i, opts={}){
   const s = BYID[id];
@@ -392,10 +404,10 @@ function hostQuestion(){
       <div class="songs" id="mine">${q.s.map((id,i)=>songRow(id,i,{cls: room.players[pid] && v[pid] && v[pid].c===i ? ' picked':'', side:spotifyBtn(id)+(room.players[pid]?`<button class="tip" data-i="${i}" aria-pressed="${!!(v[pid]&&v[pid].c===i)}">${v[pid]&&v[pid].c===i?'✓ Mein Tipp':'Tippen'}</button>`:'')})).join('')}</div>
       <div class="sep"></div>
       <p><b>${n} von ${ps.length}</b> haben getippt</p>
-      <div class="chips">${ps.map(([id,p])=>`<span class="chip${v[id]!==undefined?' done':''}">${v[id]!==undefined?'✓ ':''}${esc(p.name)}</span>`).join('')}</div>
-      <div class="actions"><button class="btn alt" id="rv">Jetzt aufdecken</button></div>
+      ${hostChips(v)}
+      <p class="hint" style="margin-top:10px">Aufgedeckt wird automatisch, sobald alle getippt haben. Ist jemand gegangen, kannst du ihn mit × entfernen.</p>
     </div></section>`;
-  document.getElementById('rv').onclick = e => { e.target.disabled = true; reveal(); };
+  bindKick();
   document.getElementById('mine').onclick = e => { const b=e.target.closest('button.tip'); if(b) vote(+b.dataset.i); };
 }
 function revealList(q, v){
@@ -445,7 +457,7 @@ function playerQuestion(){
   $app.innerHTML = top() + `<div class="yearbox" style="margin-bottom:14px">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
     <p><b>${mine?'Getippt – du kannst noch ändern, bis aufgedeckt wird.':'Welcher Song hat die meisten Streams?'}</b></p>
     <div class="songs" id="opts">${q.s.map((id,i)=>voteBtn(id,i,mine)).join('')}</div>
-    <p class="hint" style="margin-top:12px">${Object.keys(v).length} von ${activePlayers().length} haben getippt</p>`;
+    <p class="hint" style="margin-top:12px">${activePlayers().filter(([id])=>v[id]!==undefined).length} von ${activePlayers().length} haben getippt · aufgedeckt wird, sobald alle getippt haben</p>`;
   document.getElementById('opts').onclick = e => { const b=e.target.closest('button.song'); if(b){ vote(+b.dataset.i); if (navigator.vibrate) navigator.vibrate(20); } };
 }
 function playerReveal(){
