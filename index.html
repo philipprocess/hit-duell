@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14111c">
+<title>Hit-Duell</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Partyabend, laut und klar lesbar – vom anderen Ende des Tischs
+   IDEA: Jukebox-Quiz: jede Runde eine Schallplatte mit Jahreszahl, fünf Titel zur Wahl
+   PICTURE: die drehende Platte mit dem Jahr auf dem Label, beim Aufdecken Stream-Balken
+   COLOUR and TYPE: Nachtviolett, Kobalt-Label, Koralle für „richtig/ausgewählt“, Gold für Platz 1; Anton + Figtree
+   LAYOUT: eine Spalte am Handy, auf großen Bildschirmen Platte links und Songs rechts */
+:root{color-scheme:dark;--bg:#14111c;--bg2:#1d1828;--card:#241e31;--line:#352d46;--ink:#f6f2ff;--mute:#a79fba;
+  --label:#5466e6;--keep:#ff5a36;--gold:#ffc53d;--ok:#3ddc97;--bad:#ff5a7a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip}
+body{min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 40px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.logo{font:400 28px/1 Anton,Impact,sans-serif;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
+.logo i{display:inline-block;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,var(--keep) 0 22%,#0c0a10 23% 100%);box-shadow:inset 0 0 0 3px #2a2433}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:700;font-size:15px}
+h1{font:400 clamp(34px,7vw,64px)/1.02 Anton,Impact,sans-serif;margin:8px 0 10px;text-wrap:balance}
+h2{font:400 clamp(26px,4.5vw,40px)/1.05 Anton,Impact,sans-serif;margin:0 0 10px}
+p{margin:0 0 12px}
+.mute{color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:16px;padding:14px 22px;min-height:54px;font-weight:800;font-size:18px;background:var(--keep);color:#fff;text-decoration:none}
+.btn.alt{background:var(--card);border:1px solid var(--line);color:var(--ink)}
+.btn.gold{background:var(--gold);color:#1b1407}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.block{width:100%}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.field{display:grid;gap:6px;margin-bottom:14px}
+.field label{font-weight:700;font-size:15px}
+.field input{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:20px;min-height:54px}
+.code-in{text-transform:uppercase;letter-spacing:.3em;font-weight:800;text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:clamp(16px,3vw,26px)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,4vw,48px);align-items:center;min-height:62dvh}
+.disc{width:min(100%,380px);aspect-ratio:1;margin:0 auto;display:block}
+.spin{transform-origin:50% 50%;animation:spin 9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.steps li{counter-increment:s;display:flex;gap:10px;align-items:flex-start;color:var(--mute)}
+.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--bg2);border:1px solid var(--line);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--ink)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{flex:1 1 60px;min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);font-weight:800;font-size:18px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lobby{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(16px,3vw,36px);align-items:start}
+.join{display:grid;justify-items:center;gap:10px;text-align:center}
+.bigcode{font:400 clamp(54px,12vw,92px)/1 Anton,sans-serif;letter-spacing:.12em}
+#qr{background:#fff;padding:12px;border-radius:16px;line-height:0}
+#qr img,#qr canvas{width:min(220px,52vw)!important;height:auto!important}
+.url{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700;display:inline-flex;gap:6px;align-items:center}
+.chip.done{border-color:var(--ok);color:var(--ok)}
+.chip.off{opacity:.45}
+.stage{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
+.yearbox{display:grid;justify-items:center;gap:8px;position:sticky;top:12px}
+.rnd{font-weight:700;color:var(--mute);font-size:15px}
+.songs{display:grid;gap:10px}
+.song{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 14px;text-align:left;width:100%;transition:border-color .15s,background .15s}
+.num{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font:400 26px Anton,sans-serif;background:var(--bg2);border:2px solid var(--line)}
+.song .t{font-weight:800;font-size:18px;line-height:1.2;overflow-wrap:anywhere}
+.song .a{color:var(--mute);font-size:15px;overflow-wrap:anywhere}
+button.song{cursor:pointer}
+button.song[aria-pressed=true]{border-color:var(--keep);background:#3a1e22}
+button.song[aria-pressed=true] .num{background:var(--keep);border-color:var(--keep);color:#fff}
+.play{display:inline-flex;align-items:center;gap:6px;background:#1db954;color:#06210f;font-weight:800;border-radius:999px;padding:10px 16px;min-height:44px;text-decoration:none;white-space:nowrap;font-size:15px}
+.bar{height:10px;border-radius:6px;background:var(--bg2);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--label);border-radius:6px;width:0;transition:width 1.1s cubic-bezier(.2,.8,.2,1)}
+.side{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.tip{min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);padding:8px 14px;font-weight:800;font-size:15px}
+.tip[aria-pressed=true]{background:var(--keep);border-color:var(--keep);color:#fff}
+.song.picked{border-color:var(--keep)}
+.song.win{border-color:var(--gold);background:#2f2812}
+.song.win .num{background:var(--gold);border-color:var(--gold);color:#1b1407}
+.song.win .bar i{background:var(--gold)}
+.song.second .bar i{background:#c9c3d8}
+.streams{font-weight:800;white-space:nowrap;text-align:right;font-size:16px}
+.streams small{display:block;font-weight:600;color:var(--mute);font-size:12px}
+.who{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.who span{font-size:12px;font-weight:700;background:var(--bg2);border-radius:6px;padding:1px 7px;color:var(--mute)}
+.board{display:grid;gap:8px;counter-reset:r}
+.brow{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.brow .rk{font:400 22px Anton,sans-serif;color:var(--mute)}
+.brow .nm{font-weight:800;overflow-wrap:anywhere}
+.brow .dl{font-weight:800;color:var(--ok);font-size:15px;white-space:nowrap}
+.brow .sc{font:400 24px Anton,sans-serif;white-space:nowrap}
+.brow.me{border-color:var(--keep)}
+.result{border-radius:22px;padding:20px;text-align:center;margin-bottom:14px}
+.result.good{background:#123b2b;border:2px solid var(--ok)}
+.result.half{background:#2f2812;border:2px solid var(--gold)}
+.result.nope{background:#3a1622;border:2px solid var(--bad)}
+.result b{font:400 54px/1 Anton,sans-serif;display:block}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;margin:18px 0 22px;text-align:center}
+.pod{border-radius:16px 16px 0 0;padding:12px 8px;display:grid;gap:4px;align-content:end}
+.pod .n{font-weight:800;overflow-wrap:anywhere}
+.pod .s{font:400 28px Anton,sans-serif}
+.pod.p1{background:var(--gold);color:#1b1407;min-height:200px}
+.pod.p2{background:#c9c3d8;color:#16131c;min-height:150px}
+.pod.p3{background:#c77b45;color:#1b0f06;min-height:115px}
+.pod .m{font:400 40px Anton,sans-serif}
+.hint{font-size:14px;color:var(--mute)}
+.wait{display:grid;justify-items:center;text-align:center;gap:12px;padding:30px 0}
+.err{background:#3a1622;border:1px solid var(--bad);border-radius:14px;padding:12px 14px;margin:10px 0}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:700;box-shadow:0 8px 30px #0008;z-index:9}
+.small{font-size:14px}
+.sep{height:1px;background:var(--line);margin:18px 0}
+@media(max-width:760px){
+  .hero,.lobby,.stage{grid-template-columns:minmax(0,1fr)}
+  .hero{min-height:auto}
+  .disc{width:min(62vw,240px)}
+  .yearbox{position:static;grid-template-columns:110px minmax(0,1fr);justify-items:start;align-items:center;gap:14px}
+  .yearbox .disc{width:110px}
+  .song{grid-template-columns:42px minmax(0,1fr);padding:10px 12px}
+  .song .side{grid-column:2;display:flex;gap:10px;align-items:center;justify-content:flex-start}
+  .num{width:42px;height:42px;font-size:22px}
+  .streams{text-align:left}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app" aria-live="polite"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script>
+{
+/* ---------- Grundlagen ---------- */
+const $app = document.getElementById('app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = m => m >= 1000 ? (m/1000).toLocaleString('de-DE',{maximumFractionDigits:2})+' Mrd.' : Math.round(m).toLocaleString('de-DE')+' Mio.';
+const ls = { get(k){ try{return localStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{localStorage.setItem(k,v);}catch(e){} } };
+const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
+const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const PTS_WIN = 3, PTS_SECOND = 1;
+let SONGS = null, BYID = {}, YEARS = [];
+let pid = ls.get('hd-pid'); if (!pid) { pid = rid(12); ls.set('hd-pid', pid); }
+if (/^[a-z0-9]{4,16}$/.test(new URLSearchParams(location.search).get('pid')||'')) pid = new URLSearchParams(location.search).get('pid');
+let code = null, room = null, isHost = false, unwatch = null, ui = { rounds: 10 }, toastT = null;
+
+function toast(msg){ let t=document.querySelector('.toast'); if(!t){t=document.createElement('div');t.className='toast';document.body.appendChild(t);} t.textContent=msg; clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),2600); }
+
+/* ---------- Datenhaltung: Firebase oder lokaler Testmodus ---------- */
+const params = new URLSearchParams(location.search);
+const LOCAL = !window.FIREBASE_CONFIG || params.get('local') === '1';
+const store = LOCAL ? localStore() : fireStore();
+
+function setPath(obj, path, val){ const k=path.split('/'); let o=obj; for(let i=0;i<k.length-1;i++){ if(typeof o[k[i]]!=='object'||o[k[i]]===null) o[k[i]]={}; o=o[k[i]]; } if(val===null) delete o[k[k.length-1]]; else o[k[k.length-1]]=val; }
+function localStore(){
+  const key = c => 'hd-local-' + c, subs = {};
+  window.addEventListener('storage', e => { if(e.key && e.key.startsWith('hd-local-')){ const c=e.key.slice(9); (subs[c]||[]).forEach(f=>f(e.newValue?JSON.parse(e.newValue):null)); } });
+  const read = c => { const v=ls.get(key(c)); return v?JSON.parse(v):null; };
+  return {
+    async exists(c){ return !!read(c); },
+    async get(c){ return read(c); },
+    async create(c, data){ ls.set(key(c), JSON.stringify(data)); },
+    async update(c, patch){ const r=read(c)||{}; for(const [p,v] of Object.entries(patch)) setPath(r,p,v); ls.set(key(c), JSON.stringify(r)); (subs[c]||[]).forEach(f=>f(r)); },
+    watch(c, cb){ (subs[c]=subs[c]||[]).push(cb); setTimeout(()=>cb(read(c)),0); return ()=>{ subs[c]=(subs[c]||[]).filter(f=>f!==cb); }; },
+    presence(){}
+  };
+}
+function fireStore(){
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const db = firebase.database();
+  const ref = c => db.ref('rooms/' + c);
+  return {
+    async exists(c){ const s=await ref(c).child('meta').get(); return s.exists(); },
+    async get(c){ const s=await ref(c).get(); return s.val(); },
+    async create(c, data){ await ref(c).set(data); },
+    async update(c, patch){ await ref(c).update(patch); },
+    watch(c, cb){ const r=ref(c); const f=s=>cb(s.val()); r.on('value', f, e=>showError('Verbindung zum Spiel fehlgeschlagen: '+e.message)); return ()=>r.off('value', f); },
+    presence(c, p){ const pr=db.ref('rooms/'+c+'/players/'+p+'/on'); db.ref('.info/connected').on('value', s=>{ if(s.val()===true){ pr.onDisconnect().set(false); pr.set(true); } }); }
+  };
+}
+function showError(m){ const d=document.createElement('div'); d.className='err'; d.textContent=m; $app.prepend(d); }
+
+/* ---------- Songs ---------- */
+async function loadSongs(){
+  const r = await fetch('songs.json'); const raw = await r.json();
+  SONGS = {}; for (const [y, arr] of Object.entries(raw)) { SONGS[y] = arr.map(([id,t,a,p]) => { const s={id,t,a,p,y:+y}; BYID[id]=s; return s; }); }
+  YEARS = Object.keys(SONGS).map(Number).sort((a,b)=>a-b);
+}
+const shuffle = a => { for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+function buildPlan(n){
+  const used = new Set(), plan = [];
+  while (plan.length < n) {
+    const pass = shuffle(YEARS.slice()).slice(0, Math.min(YEARS.length, n - plan.length)).sort((a,b)=>a-b);
+    for (const y of pass) {
+      const pool = SONGS[y].filter(s => !used.has(s.id));
+      if (pool.length < 5) continue;
+      const span = Math.min(pool.length, 8), maxStart = pool.length - span;
+      const start = Math.floor(Math.pow(Math.random(), 2) * (maxStart + 1));
+      let pick = shuffle(pool.slice(start, start + span)).slice(0, 5);
+      const ps = pick.map(s=>s.p).sort((a,b)=>b-a); if (ps[0] === ps[1]) pick = shuffle(pool.slice(0,8)).slice(0,5);
+      pick.forEach(s => used.add(s.id));
+      plan.push({ y, s: pick.map(s => s.id) });
+    }
+    if (!pass.length) break;
+  }
+  return plan.slice(0, n);
+}
+const rankOf = ids => ids.slice().sort((a,b)=>BYID[b].p - BYID[a].p);
+
+/* ---------- Ablauf ---------- */
+function newCode(){ return Array.from(crypto.getRandomValues(new Uint8Array(4)), b => CODE_CH[b % CODE_CH.length]).join(''); }
+async function createRoom(hostName){
+  let c; for (let i=0;i<8;i++){ c=newCode(); if(!(await store.exists(c))) break; }
+  const data = { meta:{ host:pid, status:'lobby', rounds:ui.rounds, round:0, created:Date.now() }, players:{} };
+  if (hostName) data.players[pid] = { name:hostName, score:0, on:true, joined:Date.now() };
+  await store.create(c, data);
+  enter(c);
+}
+async function joinRoom(c, name){
+  c = c.toUpperCase().replace(/[^A-Z]/g,'');
+  if (c.length !== 4) return toast('Der Code hat 4 Buchstaben');
+  if (!(await store.exists(c))) return toast('Kein Spiel mit diesem Code gefunden');
+  ls.set('hd-name', name);
+  await store.update(c, { ['players/'+pid+'/name']: name, ['players/'+pid+'/on']: true, ['players/'+pid+'/joined']: Date.now() });
+  const s = await store.get(c);
+  if (!(s.players && s.players[pid] && s.players[pid].score)) await store.update(c, { ['players/'+pid+'/score']: 0 });
+  enter(c);
+}
+function enter(c){
+  code = c; room = null; let pres = false;
+  history.replaceState(null, '', location.pathname + '?r=' + c + (LOCAL?'&local=1':'') + (params.get('pid')?'&pid='+params.get('pid'):''));
+  if (unwatch) unwatch();
+  unwatch = store.watch(c, v => {
+    room = v; if (!v || !v.meta) { code=null; room=null; render(); return; }
+    isHost = v.meta.host === pid;
+    if (!pres && v.players && v.players[pid] && v.players[pid].name) { pres = true; store.presence(c, pid); }
+    if (isHost) { keepAwake(); hostTick(); }
+    render();
+  });
+}
+function activePlayers(){ return Object.entries(room.players||{}).filter(([,p]) => p.on !== false && p.name); }
+function votesNow(){ return (room.votes && room.votes[room.meta.round]) || {}; }
+let revealing = false;
+async function hostTick(){
+  const m = room.meta;
+  if (m.status === 'question' && !revealing) {
+    const act = activePlayers(), v = votesNow();
+    if (act.length && act.every(([id]) => v[id] !== undefined)) { revealing = true; await reveal(); revealing = false; }
+  }
+}
+async function startGame(){
+  const plan = buildPlan(room.meta.rounds);
+  const patch = { 'meta/status':'question', 'meta/round':0, 'meta/rounds':plan.length, 'meta/started':Date.now(), plan, votes:null };
+  for (const id of Object.keys(room.players||{})) { patch['players/'+id+'/score'] = 0; patch['players/'+id+'/last'] = null; }
+  await store.update(code, patch);
+}
+async function reveal(){
+  const r = room.meta.round, q = room.plan[r], order = rankOf(q.s), v = votesNow();
+  const patch = { 'meta/status':'reveal' };
+  for (const [id, p] of Object.entries(room.players||{})) {
+    const pick = v[id] ? q.s[v[id].c] : null;
+    const pts = pick === order[0] ? PTS_WIN : pick === order[1] ? PTS_SECOND : 0;
+    patch['players/'+id+'/score'] = (p.score||0) + pts;
+    patch['players/'+id+'/last'] = { r, pts, pick: pick || '' };
+  }
+  await store.update(code, patch);
+}
+async function nextRound(){
+  const m = room.meta;
+  if (m.round + 1 >= m.rounds) await store.update(code, { 'meta/status':'final' });
+  else await store.update(code, { 'meta/status':'question', 'meta/round': m.round + 1 });
+}
+async function vote(i){
+  if (room.meta.status !== 'question') return;
+  await store.update(code, { ['votes/'+room.meta.round+'/'+pid]: { c:i, t:Date.now() } });
+}
+async function backToLobby(){ await store.update(code, { 'meta/status':'lobby', 'meta/round':0, plan:null, votes:null }); }
+let wake = null;
+async function keepAwake(){ try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release',()=>wake=null); } } catch(e) {} }
+document.addEventListener('visibilitychange', () => { if (isHost && document.visibilityState === 'visible') keepAwake(); });
+
+/* ---------- Ansichten ---------- */
+const disc = (year, size) => `<svg class="disc" viewBox="0 0 400 400" role="img" aria-label="Schallplatte ${esc(year)}"${size?` style="width:${size}"`:''}>
+  <ellipse cx="206" cy="212" rx="188" ry="188" fill="#000" opacity=".35"/>
+  <g class="spin"><circle cx="200" cy="200" r="190" fill="#0c0a10"/>
+  <g fill="none" stroke="#2a2433" stroke-width="1.5"><circle cx="200" cy="200" r="176"/><circle cx="200" cy="200" r="160"/><circle cx="200" cy="200" r="144"/><circle cx="200" cy="200" r="128"/><circle cx="200" cy="200" r="112"/></g>
+  <path d="M90 120 A140 140 0 0 1 200 60" stroke="#fff" stroke-opacity=".12" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <circle cx="200" cy="200" r="82" fill="var(--label)"/><circle cx="200" cy="200" r="82" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
+  <text x="200" y="216" text-anchor="middle" fill="#fff" font-family="Anton,Impact,sans-serif" font-size="${String(year).length>4?34:50}">${esc(year)}</text>
+  <text x="200" y="242" text-anchor="middle" fill="#fff" fill-opacity=".7" font-family="Figtree,sans-serif" font-size="12" letter-spacing="2">HIT-DUELL</text>
+  <circle cx="200" cy="200" r="5" fill="var(--bg)"/></g></svg>`;
+const top = () => `<div class="top"><div class="logo"><i></i>Hit-Duell</div>${code?`<span class="pill">Raum ${esc(code)}${LOCAL?' · Testmodus':''}</span>`:''}</div>`;
+const joinUrl = () => location.origin + location.pathname + '?r=' + code + (LOCAL?'&local=1':'');
+function board(withDelta){
+  const ps = Object.entries(room.players||{}).filter(([,p])=>p.name).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
+  if (!ps.length) return '<p class="mute">Noch keine Mitspieler.</p>';
+  let rank = 0, prev = null;
+  return '<div class="board">' + ps.map(([id,p],i) => { if (p.score !== prev) { rank = i+1; prev = p.score; }
+    const d = withDelta && p.last && p.last.r === room.meta.round && p.last.pts ? `+${p.last.pts}` : '';
+    return `<div class="brow${id===pid?' me':''}"><span class="rk">${rank}</span><span class="nm">${esc(p.name)}${p.on===false?' <span class="mute small">(offline)</span>':''}</span><span class="dl">${d}</span><span class="sc">${p.score||0}</span></div>`; }).join('') + '</div>';
+}
+
+function render(){
+  if (!SONGS) { $app.innerHTML = top() + '<div class="wait"><p class="mute">Lade Songs …</p></div>'; return; }
+  if (!code || !room) return renderHome();
+  const st = room.meta.status;
+  if (isHost) return st==='lobby' ? hostLobby() : st==='question' ? hostQuestion() : st==='reveal' ? hostReveal() : hostFinal();
+  if (!room.players || !room.players[pid]) return renderJoin(code);
+  return st==='lobby' ? playerLobby() : st==='question' ? playerQuestion() : st==='reveal' ? playerReveal() : playerFinal();
+}
+
+function renderHome(){
+  const pre = (params.get('r')||'').toUpperCase();
+  if (pre) return renderJoin(pre);
+  $app.innerHTML = top() + `<section class="hero">
+    <div>${disc('1970–2025')}</div>
+    <div>
+      <h1>Welcher Song ist der größere Hit?</h1>
+      <p class="mute">Pro Runde ein Jahr, fünf Songs aus diesem Jahr. Hört rein und tippt auf eurem Handy, welcher heute auf Spotify am meisten gestreamt wird.</p>
+      <ol class="steps"><li>Ein Gerät an der Anlage erstellt das Spiel und spielt die Musik.</li><li>Alle anderen scannen den QR-Code und stimmen auf ihrem Handy ab.</li><li>Haben alle getippt, wird aufgedeckt: 3 Punkte für den größten Hit, 1 Punkt für Platz 2.</li></ol>
+      <div class="sep"></div>
+      <div class="row2">
+        <button class="btn" id="goHost">Spiel erstellen</button>
+        <button class="btn alt" id="goJoin">Mit Code beitreten</button>
+      </div>
+      ${LOCAL?'<p class="hint" style="margin-top:12px">Testmodus: Das Spiel läuft nur in Tabs dieses Browsers.</p>':''}
+    </div></section>`;
+  document.getElementById('goHost').onclick = renderCreate;
+  document.getElementById('goJoin').onclick = () => renderJoin('');
+}
+function renderCreate(){
+  $app.innerHTML = top() + `<div class="card" style="max-width:560px;margin:0 auto">
+    <h2>Neues Spiel</h2>
+    <p class="mute">Dieses Gerät wird das Musik-Gerät: Hier startest du die Songs in Spotify und deckst auf.</p>
+    <div class="field"><label>Wie viele Runden (Jahre)?</label><div class="seg" id="rounds">${[10,20,30,40,50].map(n=>`<button aria-pressed="${n===ui.rounds}" data-n="${n}">${n}</button>`).join('')}</div></div>
+    <div class="field"><label for="hn">Spielst du selbst mit? Dann dein Name</label><input id="hn" maxlength="18" autocomplete="nickname" placeholder="leer lassen = nur Musik" value="${esc(ls.get('hd-name')||'')}"></div>
+    <div class="actions"><button class="btn" id="mk">Lobby öffnen</button><button class="btn alt" id="bk">Zurück</button></div></div>`;
+  document.getElementById('rounds').onclick = e => { const b=e.target.closest('button'); if(!b) return; ui.rounds=+b.dataset.n; document.querySelectorAll('#rounds button').forEach(x=>x.setAttribute('aria-pressed', x===b)); };
+  document.getElementById('bk').onclick = renderHome;
+  document.getElementById('mk').onclick = async e => { e.target.disabled = true; const n = document.getElementById('hn').value.trim().slice(0,18); if (n) ls.set('hd-name', n); try { await createRoom(n); } catch(err) { e.target.disabled=false; showError('Spiel konnte nicht erstellt werden: '+err.message); } };
+}
+function renderJoin(pre){
+  $app.innerHTML = top() + `<div class="card" style="max-width:480px;margin:0 auto">
+    <h2>Mitspielen</h2>
+    <form id="jf">
+      <div class="field"><label for="jc">Raum-Code</label><input id="jc" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(pre)}" required></div>
+      <div class="field"><label for="jn">Dein Name</label><input id="jn" maxlength="18" autocomplete="nickname" value="${esc(ls.get('hd-name')||'')}" required></div>
+      <button class="btn block" id="jb">Beitreten</button>
+    </form></div>`;
+  const f = document.getElementById('jf');
+  (pre ? document.getElementById('jn') : document.getElementById('jc')).focus();
+  f.onsubmit = async e => { e.preventDefault(); const b=document.getElementById('jb'); b.disabled=true;
+    const n = document.getElementById('jn').value.trim().slice(0,18); if (!n) { b.disabled=false; return toast('Bitte einen Namen eingeben'); }
+    try { await joinRoom(document.getElementById('jc').value, n); } catch(err){ showError('Beitreten fehlgeschlagen: '+err.message); } b.disabled=false; };
+}
+
+/* Host */
+function hostLobby(){
+  const ps = activePlayers();
+  $app.innerHTML = top() + `<section class="lobby">
+    <div class="card join"><p class="mute" style="margin:0">Scannen oder Code eingeben</p><div id="qr"></div><div class="bigcode">${esc(code)}</div><div class="url">${esc(joinUrl())}</div></div>
+    <div>
+      <h1>Lobby</h1>
+      <p class="mute">${ps.length ? ps.length + (ps.length===1?' Person ist':' Personen sind') + ' dabei.' : 'Warte auf Mitspieler …'}</p>
+      <div class="chips">${ps.map(([id,p])=>`<span class="chip">${esc(p.name)}${id===pid?' (du)':''}</span>`).join('')}</div>
+      <div class="sep"></div>
+      <div class="field"><label>Runden</label><div class="seg" id="rounds">${[10,20,30,40,50].map(n=>`<button aria-pressed="${n===room.meta.rounds}" data-n="${n}">${n}</button>`).join('')}</div></div>
+      <button class="btn block" id="go" ${ps.length?'':'disabled'}>Spiel starten</button>
+      <p class="hint" style="margin-top:10px">Tipp: Lass dieses Gerät an der Anlage. Die Songs öffnen sich in Spotify, danach wechselst du hierher zurück.</p>
+    </div></section>`;
+  try { new QRCode(document.getElementById('qr'), { text: joinUrl(), width: 440, height: 440, correctLevel: QRCode.CorrectLevel.M }); } catch(e) {}
+  document.getElementById('rounds').onclick = e => { const b=e.target.closest('button'); if(b) store.update(code, {'meta/rounds': +b.dataset.n}); };
+  document.getElementById('go').onclick = e => { e.target.disabled = true; startGame(); };
+}
+function songRow(id, i, opts={}){
+  const s = BYID[id];
+  return `<div class="song${opts.cls||''}"><span class="num">${i+1}</span><div><div class="t">${esc(s.t)}</div><div class="a">${esc(s.a)}</div>${opts.bar!==undefined?`<div class="bar"><i data-w="${opts.bar}"></i></div>`:''}${opts.who||''}</div><div class="side">${opts.side||''}</div></div>`;
+}
+const spotifyBtn = id => `<a class="play" href="https://open.spotify.com/track/${esc(id)}" target="_blank" rel="noopener">▶ Spotify</a>`;
+function hostQuestion(){
+  const m = room.meta, q = room.plan[m.round], v = votesNow(), ps = activePlayers();
+  const n = ps.filter(([id]) => v[id] !== undefined).length;
+  $app.innerHTML = top() + `<section class="stage">
+    <div class="yearbox">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
+    <div>
+      <p class="mute">Spiel jeden Song kurz an, am besten den Refrain. Dann tippen alle auf ihrem Handy.</p>
+      <div class="songs" id="mine">${q.s.map((id,i)=>songRow(id,i,{cls: room.players[pid] && v[pid] && v[pid].c===i ? ' picked':'', side:spotifyBtn(id)+(room.players[pid]?`<button class="tip" data-i="${i}" aria-pressed="${!!(v[pid]&&v[pid].c===i)}">${v[pid]&&v[pid].c===i?'✓ Mein Tipp':'Tippen'}</button>`:'')})).join('')}</div>
+      <div class="sep"></div>
+      <p><b>${n} von ${ps.length}</b> haben getippt</p>
+      <div class="chips">${ps.map(([id,p])=>`<span class="chip${v[id]!==undefined?' done':''}">${v[id]!==undefined?'✓ ':''}${esc(p.name)}</span>`).join('')}</div>
+      <div class="actions"><button class="btn alt" id="rv">Jetzt aufdecken</button></div>
+    </div></section>`;
+  document.getElementById('rv').onclick = e => { e.target.disabled = true; reveal(); };
+  document.getElementById('mine').onclick = e => { const b=e.target.closest('button.tip'); if(b) vote(+b.dataset.i); };
+}
+function revealList(q, v){
+  const order = rankOf(q.s), max = BYID[order[0]].p;
+  const names = {}; for (const [id,p] of Object.entries(room.players||{})) if (v[id] !== undefined) (names[q.s[v[id].c]] = names[q.s[v[id].c]] || []).push(p.name);
+  return '<div class="songs">' + order.map(id => { const i = q.s.indexOf(id), place = order.indexOf(id);
+    const who = names[id] ? '<div class="who">' + names[id].map(n=>`<span>${esc(n)}</span>`).join('') + '</div>' : '';
+    return songRow(id, i, { cls: place===0?' win':place===1?' second':'', bar: Math.max(3, Math.round(BYID[id].p/max*100)), who,
+      side: `<span class="streams">${fmt(BYID[id].p)}<small>${place===0?'Platz 1 · 3 Pkt.':place===1?'Platz 2 · 1 Pkt.':'Platz '+(place+1)}</small></span>` }); }).join('') + '</div>';
+}
+function growBars(){ requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('.bar i[data-w]').forEach(b=>b.style.width=b.dataset.w+'%'))); }
+function hostReveal(){
+  const m = room.meta, q = room.plan[m.round], v = votesNow(), last = m.round + 1 >= m.rounds;
+  $app.innerHTML = top() + `<section class="stage">
+    <div class="yearbox">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
+    <div><h2>Aufgedeckt</h2>${revealList(q, v)}
+      <div class="sep"></div><h2>Punktestand</h2>${board(true)}
+      <div class="actions"><button class="btn${last?' gold':''}" id="nx">${last?'Zur Siegerehrung':'Nächstes Jahr →'}</button></div></div></section>`;
+  growBars();
+  document.getElementById('nx').onclick = e => { e.target.disabled = true; nextRound(); };
+}
+function podium(){
+  const ps = Object.entries(room.players||{}).filter(([,p])=>p.name).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
+  const slot = (k, cls, medal) => ps[k] ? `<div class="pod ${cls}"><span class="m">${medal}</span><span class="n">${esc(ps[k][1].name)}</span><span class="s">${ps[k][1].score||0}</span></div>` : '<div></div>';
+  return `<div class="podium">${slot(1,'p2','2')}${slot(0,'p1','1')}${slot(2,'p3','3')}</div>`;
+}
+function hostFinal(){
+  const ps = Object.entries(room.players||{}).filter(([,p])=>p.name).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
+  $app.innerHTML = top() + `<div style="max-width:720px;margin:0 auto"><h1>${ps[0]?esc(ps[0][1].name)+' gewinnt!':'Spiel vorbei'}</h1>${podium()}${board(false)}
+    <div class="actions"><button class="btn" id="again">Neue Runde in dieser Lobby</button><button class="btn alt" id="home">Neues Spiel</button></div></div>`;
+  document.getElementById('again').onclick = backToLobby;
+  document.getElementById('home').onclick = () => { if (unwatch) unwatch(); code=null; room=null; history.replaceState(null,'',location.pathname+(LOCAL?'?local=1':'')); params.delete('r'); renderHome(); };
+}
+
+/* Spieler */
+function playerLobby(){
+  const ps = activePlayers();
+  $app.innerHTML = top() + `<div class="wait">${disc('?', '200px')}<h2>Du bist drin, ${esc(room.players[pid].name)}!</h2><p class="mute">Warte, bis das Spiel startet.</p>
+    <div class="chips" style="justify-content:center">${ps.map(([id,p])=>`<span class="chip">${esc(p.name)}</span>`).join('')}</div></div>`;
+}
+function voteBtn(id, i, myVote){
+  const s = BYID[id], on = myVote && myVote.c === i;
+  return `<button class="song" data-i="${i}" aria-pressed="${!!on}"><span class="num">${i+1}</span><div><div class="t">${esc(s.t)}</div><div class="a">${esc(s.a)}</div></div><div class="side"></div></button>`;
+}
+function playerQuestion(){
+  const m = room.meta, q = room.plan[m.round], v = votesNow(), mine = v[pid];
+  $app.innerHTML = top() + `<div class="yearbox" style="margin-bottom:14px">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
+    <p><b>${mine?'Getippt – du kannst noch ändern, bis aufgedeckt wird.':'Welcher Song hat die meisten Streams?'}</b></p>
+    <div class="songs" id="opts">${q.s.map((id,i)=>voteBtn(id,i,mine)).join('')}</div>
+    <p class="hint" style="margin-top:12px">${Object.keys(v).length} von ${activePlayers().length} haben getippt</p>`;
+  document.getElementById('opts').onclick = e => { const b=e.target.closest('button.song'); if(b){ vote(+b.dataset.i); if (navigator.vibrate) navigator.vibrate(20); } };
+}
+function playerReveal(){
+  const m = room.meta, q = room.plan[m.round], v = votesNow(), me = room.players[pid], last = me.last && me.last.r === m.round ? me.last : { pts:0, pick:'' };
+  const order = rankOf(q.s), cls = last.pts===PTS_WIN?'good':last.pts>0?'half':'nope';
+  const msg = !last.pick ? 'Nicht getippt' : last.pts===PTS_WIN ? 'Richtig! Das ist der größte Hit.' : last.pts>0 ? 'Fast – Platz 2.' : 'Leider daneben.';
+  const ps = Object.entries(room.players||{}).filter(([,p])=>p.name).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
+  const rank = ps.findIndex(([id])=>id===pid) + 1;
+  $app.innerHTML = top() + `<div class="result ${cls}"><b>+${last.pts}</b>${esc(msg)}<div class="small" style="margin-top:6px">Du hast ${me.score||0} ${(me.score||0)===1?"Punkt":"Punkte"} · Platz ${rank} von ${ps.length}</div></div>
+    <h2>${q.y}: so sieht's aus</h2>${revealList(q, v)}<div class="sep"></div><h2>Punktestand</h2>${board(true)}<p class="hint" style="margin-top:12px">Gleich geht's weiter …</p>`;
+  growBars();
+}
+function playerFinal(){
+  const ps = Object.entries(room.players||{}).filter(([,p])=>p.name).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
+  const rank = ps.findIndex(([id])=>id===pid) + 1;
+  $app.innerHTML = top() + `<h1>${rank===1?'Du hast gewonnen!':'Platz '+rank}</h1>${podium()}${board(false)}<p class="hint" style="margin-top:12px">Bleib in der Lobby – gleich kann es eine neue Runde geben.</p>`;
+}
+
+/* ---------- Start ---------- */
+render();
+loadSongs().then(() => {
+  const c = (params.get('r')||'').toUpperCase();
+  if (c) { store.get(c).then(v => { if (!v || !v.meta) { toast('Dieses Spiel gibt es nicht mehr'); params.delete('r'); renderHome(); return; }
+    if (v.meta.host === pid || (v.players && v.players[pid] && v.players[pid].name)) enter(c); else renderJoin(c); }); return; }
+  render();
+}).catch(e => { $app.innerHTML = top(); showError('Songs konnten nicht geladen werden: ' + e.message); });
+}
+</script>
+</body>
+</html>
