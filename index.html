@@ -62,6 +62,9 @@ p{margin:0 0 12px}
 .chip{background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700;display:inline-flex;gap:6px;align-items:center}
 .chip.done{border-color:var(--ok);color:var(--ok)}
 .chip.off{opacity:.6}
+.topr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.exit{cursor:pointer;color:var(--mute);min-height:40px}
+.exit.armed{background:var(--bad);border-color:var(--bad);color:#fff}
 .kick{border:0;background:var(--line);border-radius:999px;min-width:28px;height:28px;margin-left:4px;font-weight:800;font-size:14px;padding:0 8px;color:var(--ink)}
 .stage{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
 .yearbox{display:grid;justify-items:center;gap:8px;position:sticky;top:12px}
@@ -168,7 +171,8 @@ function localStore(){
     async create(c, data){ ls.set(key(c), JSON.stringify(data)); },
     async update(c, patch){ const r=read(c)||{}; for(const [p,v] of Object.entries(patch)) setPath(r,p,v); ls.set(key(c), JSON.stringify(r)); (subs[c]||[]).forEach(f=>f(r)); },
     watch(c, cb){ (subs[c]=subs[c]||[]).push(cb); setTimeout(()=>cb(read(c)),0); return ()=>{ subs[c]=(subs[c]||[]).filter(f=>f!==cb); }; },
-    presence(){}
+    async remove(c){ try{localStorage.removeItem(key(c));}catch(e){} (subs[c]||[]).forEach(f=>f(null)); },
+    presence(){ return ()=>{}; }
   };
 }
 function fireStore(){
@@ -181,7 +185,10 @@ function fireStore(){
     async create(c, data){ await ref(c).set(data); },
     async update(c, patch){ await ref(c).update(patch); },
     watch(c, cb){ const r=ref(c); const f=s=>cb(s.val()); r.on('value', f, e=>showError('Verbindung zum Spiel fehlgeschlagen: '+e.message)); return ()=>r.off('value', f); },
-    presence(c, p){ const pr=db.ref('rooms/'+c+'/players/'+p+'/on'); db.ref('.info/connected').on('value', s=>{ if(s.val()===true){ pr.onDisconnect().set(false); pr.set(true); } }); }
+    async remove(c){ await ref(c).remove(); },
+    presence(c, p){ const pr=db.ref('rooms/'+c+'/players/'+p+'/on'), con=db.ref('.info/connected');
+      const f = s => { if(s.val()===true){ pr.onDisconnect().set(false); pr.set(true); } }; con.on('value', f);
+      return () => { con.off('value', f); pr.onDisconnect().cancel(); }; }
   };
 }
 function showError(m){ const d=document.createElement('div'); d.className='err'; d.textContent=m; $app.prepend(d); }
@@ -232,14 +239,41 @@ async function joinRoom(c, name){
   if (!(s.players && s.players[pid] && s.players[pid].score)) await store.update(c, { ['players/'+pid+'/score']: 0 });
   enter(c);
 }
+let stopPres = null, armedExit = false, exitT = null;
+function stopPresence(){ if (stopPres) { try { stopPres(); } catch(e) {} stopPres = null; } }
+function exitToHome(msg){
+  if (unwatch) unwatch(); unwatch = null; stopPresence();
+  code = null; room = null; isHost = false; armedExit = false; params.delete('r');
+  history.replaceState(null, '', location.pathname + (LOCAL?'?local=1':'') + (params.get('pid')?(LOCAL?'&':'?')+'pid='+params.get('pid'):''));
+  renderHome(); if (msg) toast(msg);
+}
+async function leaveGame(){
+  const c = code, r = room && room.meta ? room.meta.round : 0; stopPresence();
+  try { await store.update(c, { ['players/'+pid]: null, ['votes/'+r+'/'+pid]: null }); } catch(e) {}
+  exitToHome('Du hast das Spiel verlassen');
+}
+async function endGame(){
+  const c = code; if (unwatch) unwatch(); unwatch = null;
+  try { await store.remove(c); } catch(e) { showError('Beenden fehlgeschlagen: '+e.message); return; }
+  exitToHome('Spiel beendet');
+}
+function bindExit(){
+  const b = document.getElementById('exitBtn'); if (!b) return;
+  b.onclick = () => {
+    if (!armedExit) { armedExit = true; clearTimeout(exitT); exitT = setTimeout(()=>{ armedExit=false; render(); }, 4000); render(); return; }
+    armedExit = false; b.disabled = true; isHost ? endGame() : leaveGame();
+  };
+}
 function enter(c){
   code = c; room = null; let pres = false;
   history.replaceState(null, '', location.pathname + '?r=' + c + (LOCAL?'&local=1':'') + (params.get('pid')?'&pid='+params.get('pid'):''));
   if (unwatch) unwatch();
   unwatch = store.watch(c, v => {
-    room = v; if (!v || !v.meta) { code=null; room=null; render(); return; }
-    isHost = v.meta.host === pid;
-    if (!pres && v.players && v.players[pid] && v.players[pid].name) { pres = true; store.presence(c, pid); }
+    if (!v || !v.meta) { exitToHome(isHost ? '' : 'Der Admin hat das Spiel beendet'); return; }
+    room = v; isHost = v.meta.host === pid;
+    const inRoom = !!(v.players && v.players[pid] && v.players[pid].name);
+    if (!pres && inRoom) { pres = true; stopPres = store.presence(c, pid); }
+    if (pres && !inRoom) { pres = false; stopPresence(); }
     if (isHost) { keepAwake(); hostTick(); }
     render();
   });
@@ -305,7 +339,7 @@ const disc = (year, size) => `<svg class="disc" viewBox="0 0 400 400" role="img"
   <text x="200" y="216" text-anchor="middle" fill="#fff" font-family="Anton,Impact,sans-serif" font-size="${String(year).length>4?34:50}">${esc(year)}</text>
   <text x="200" y="242" text-anchor="middle" fill="#fff" fill-opacity=".7" font-family="Figtree,sans-serif" font-size="12" letter-spacing="2">HIT-DUELL</text>
   <circle cx="200" cy="200" r="5" fill="var(--bg)"/></g></svg>`;
-const top = () => `<div class="top"><div class="logo"><i></i>Hit-Duell</div>${code?`<span class="pill">Raum ${esc(code)}${LOCAL?' · Testmodus':''}</span>`:''}</div>`;
+const top = () => `<div class="top"><div class="logo"><i></i>Hit-Duell</div>${code?`<div class="topr"><span class="pill">Raum ${esc(code)}${LOCAL?' · Testmodus':''}</span>${room && (isHost || (room.players && room.players[pid])) ? `<button class="pill exit${armedExit?' armed':''}" id="exitBtn">${isHost ? (armedExit?'Wirklich für alle beenden?':'Spiel beenden') : (armedExit?'Wirklich verlassen?':'Verlassen')}</button>` : ''}</div>`:''}</div>`;
 const joinUrl = () => location.origin + location.pathname + '?r=' + code + (LOCAL?'&local=1':'');
 function board(withDelta){
   const ps = Object.entries(room.players||{}).filter(([,p])=>p.name).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
@@ -316,7 +350,8 @@ function board(withDelta){
     return `<div class="brow${id===pid?' me':''}"><span class="rk">${rank}</span><span class="nm">${esc(p.name)}${p.on===false?' <span class="mute small">(offline)</span>':''}</span><span class="dl">${d}</span><span class="sc">${p.score||0}</span></div>`; }).join('') + '</div>';
 }
 
-function render(){
+function render(){ renderView(); bindExit(); }
+function renderView(){
   if (!SONGS) { $app.innerHTML = top() + '<div class="wait"><p class="mute">Lade Songs …</p></div>'; return; }
   if (!code || !room) return renderHome();
   const st = room.meta.status;
@@ -437,9 +472,9 @@ function podium(){
 function hostFinal(){
   const ps = Object.entries(room.players||{}).filter(([,p])=>p.name).sort((a,b)=>(b[1].score||0)-(a[1].score||0));
   $app.innerHTML = top() + `<div style="max-width:720px;margin:0 auto"><h1>${ps[0]?esc(ps[0][1].name)+' gewinnt!':'Spiel vorbei'}</h1>${podium()}${board(false)}
-    <div class="actions"><button class="btn" id="again">Neue Runde in dieser Lobby</button><button class="btn alt" id="home">Neues Spiel</button></div></div>`;
+    <div class="actions"><button class="btn" id="again">Neue Runde in dieser Lobby</button><button class="btn alt" id="home">Spiel beenden</button></div></div>`;
   document.getElementById('again').onclick = backToLobby;
-  document.getElementById('home').onclick = () => { if (unwatch) unwatch(); code=null; room=null; history.replaceState(null,'',location.pathname+(LOCAL?'?local=1':'')); params.delete('r'); renderHome(); };
+  document.getElementById('home').onclick = e => { e.target.disabled = true; endGame(); };
 }
 
 /* Spieler */
