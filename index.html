@@ -83,6 +83,8 @@ p{margin:0 0 12px}
 .kick{border:0;background:var(--line);border-radius:999px;min-width:28px;height:28px;margin-left:4px;font-weight:800;font-size:14px;padding:0 8px;color:var(--ink)}
 .stage{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
 .yearbox{display:grid;justify-items:center;gap:8px;position:sticky;top:12px}
+.yearbox.compact{position:static;grid-template-columns:110px minmax(0,1fr);justify-items:start;align-items:center;gap:16px}
+.yearbox.compact .disc{width:110px;margin:0}
 .rnd{font-weight:700;color:var(--mute);font-size:15px}
 .songs{display:grid;gap:10px}
 .song{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 14px;text-align:left;width:100%;transition:border-color .15s,background .15s}
@@ -433,8 +435,8 @@ const disc = (year, size) => `<svg class="disc" viewBox="0 0 400 400" role="img"
   <g fill="none" stroke="#2a2433" stroke-width="1.5"><circle cx="200" cy="200" r="176"/><circle cx="200" cy="200" r="160"/><circle cx="200" cy="200" r="144"/><circle cx="200" cy="200" r="128"/><circle cx="200" cy="200" r="112"/></g>
   <path d="M90 120 A140 140 0 0 1 200 60" stroke="#fff" stroke-opacity=".12" stroke-width="10" fill="none" stroke-linecap="round"/>
   <circle cx="200" cy="200" r="82" fill="var(--label)"/><circle cx="200" cy="200" r="82" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
-  <text x="200" y="216" text-anchor="middle" fill="#fff" font-family="Anton,Impact,sans-serif" font-size="${String(year).length>4?34:50}">${esc(year)}</text>
-  <text x="200" y="242" text-anchor="middle" fill="#fff" fill-opacity=".7" font-family="Figtree,sans-serif" font-size="12" letter-spacing="2">HIT-DUELL</text>
+  <text x="200" y="${String(year).length>4?186:190}" text-anchor="middle" fill="#fff" font-family="Anton,Impact,sans-serif" font-size="${String(year).length>4?34:50}">${esc(year)}</text>
+  <text x="200" y="236" text-anchor="middle" fill="#fff" fill-opacity=".7" font-family="Figtree,sans-serif" font-size="12" letter-spacing="2">HIT-DUELL</text>
   <circle cx="200" cy="200" r="5" fill="var(--bg)"/></g></svg>`;
 const top = () => `<div class="top"><div class="logo"><i></i>Hit-Duell</div>${code?`<div class="topr"><span class="pill">Raum ${esc(code)}${LOCAL?' · Testmodus':''}</span>${room && (isHost || (room.players && room.players[pid])) ? `<button class="pill exit${armedExit?' armed':''}" id="exitBtn">${isHost ? (armedExit?'Wirklich für alle beenden?':'Spiel beenden') : (armedExit?'Wirklich verlassen?':'Verlassen')}</button>` : ''}</div>`:''}</div>`;
 const joinUrl = () => location.origin + location.pathname + '?r=' + code + (LOCAL?'&local=1':'');
@@ -611,7 +613,7 @@ function voteBtn(id, i, myVote){
 }
 function playerQuestion(){
   const m = room.meta, q = room.plan[m.round], v = votesNow(), mine = v[pid];
-  $app.innerHTML = top() + `<div class="yearbox" style="margin-bottom:14px">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
+  $app.innerHTML = top() + `<div class="yearbox compact" style="margin-bottom:14px">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
     ${Object.values(shownNow()).filter(Boolean).length < q.s.length ? '<p class="hint">Titel erscheinen, sobald der Admin den Song abspielt.</p>' : ''}
     <p><b>${mine?'Getippt!':'Welcher Song hat die meisten Streams?'}</b>${mine?' <span class="mute">Anderen Song antippen zum Ändern, denselben nochmal zum Zurücknehmen.</span>':''}</p>
     <div class="songs" id="opts">${q.s.map((id,i)=>voteBtn(id,i,mine)).join('')}</div>
