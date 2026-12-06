@@ -692,19 +692,29 @@ async function spApi(method, path, body){
   return j;
 }
 async function spDevices(){
-  try { const j = await spApi('GET', '/me/player/devices'); sp.devices = (j && j.devices) || []; sp.err = '';
-    if (!sp.devices.some(d => d.id === sp.dev)) { const a = sp.devices.find(d => d.is_active) || sp.devices.find(d => d.type === 'Smartphone') || sp.devices[0]; sp.dev = a ? a.id : ''; ls.set('hd-sp-dev', sp.dev); }
+  try { const j = await spApi('GET', '/me/player/devices'); sp.devices = ((j && j.devices) || []).filter(d => d.id && !d.is_restricted)
+      .sort((a, b) => (b.type === 'Smartphone') - (a.type === 'Smartphone') || b.is_active - a.is_active); sp.err = '';
+    const byName = sp.devices.find(d => d.name === ls.get('hd-sp-devname'));
+    if (sp.dev && sp.dev !== 'active' && !sp.devices.some(d => d.id === sp.dev) && byName) sp.dev = byName.id; /* ID nach Neustart geändert */
+    if (!sp.dev) { const ph = sp.devices.find(d => d.type === 'Smartphone'); sp.dev = ph ? ph.id : 'active'; }
+    spSaveDev();
   } catch(e) { sp.err = e.message; }
   sp.loaded = true; return sp.devices;
 }
-const devQ = () => sp.dev ? '?device_id=' + encodeURIComponent(sp.dev) : '';
+function spSaveDev(){ ls.set('hd-sp-dev', sp.dev); const d = sp.devices.find(x => x.id === sp.dev); if (d) ls.set('hd-sp-devname', d.name); }
+const devIcon = t => t === 'Smartphone' ? '📱' : t === 'Computer' ? '💻' : t === 'TV' ? '📺' : '🔊';
+const devQ = () => sp.dev && sp.dev !== 'active' ? '?device_id=' + encodeURIComponent(sp.dev) : '';
 async function spPlay(trackId){
   const body = { uris: ['spotify:track:' + trackId], position_ms: sp.off * 1000 };
   try { await spApi('PUT', '/me/player/play' + devQ(), body); }
-  catch(e) { if (e.status === 404) { await spDevices(); if (sp.dev) { await spApi('PUT', '/me/player/play' + devQ(), body); return; } } throw e; }
+  catch(e) { if (e.status !== 404) throw e;
+    await spDevices(); /* Gerät evtl. mit neuer ID wieder da, oder ein Handy ist online */
+    let q = devQ();
+    if (sp.dev === 'active' || !sp.devices.some(d => d.id === sp.dev)) { const ph = sp.devices.find(d => d.is_active) || sp.devices.find(d => d.type === 'Smartphone'); if (!ph) throw e; q = '?device_id=' + encodeURIComponent(ph.id); }
+    await spApi('PUT', '/me/player/play' + q, body); }
 }
 async function spPause(){ try { await spApi('PUT', '/me/player/pause' + devQ()); } catch(e) { if (e.status !== 403) throw e; } }
-const spHelp = e => e.status === 404 || /device/i.test(e.message) ? 'Kein Spotify-Gerät gefunden. Öffne kurz die Spotify-App auf dem Handy, wechsle zurück und tippe nochmal auf ▶.'
+const spHelp = e => e.status === 404 || /device/i.test(e.message) ? (sp.dev === 'active' ? 'Spotify läuft gerade auf keinem Gerät. Öffne die Spotify-App, spiel kurz etwas an, wechsle zurück und tippe nochmal auf ▶.' : 'Das gewählte Gerät ist nicht erreichbar. Öffne kurz die Spotify-App, wechsle zurück und tippe nochmal auf ▶.')
   : e.status === 403 ? 'Spotify erlaubt das Abspielen nicht (Premium nötig oder Konto nicht freigeschaltet).' : 'Spotify: ' + e.message;
 async function spCallback(){
   const st = params.get('state') || '';
@@ -720,16 +730,21 @@ function spCard(){
   if (!SP_ID) return '';
   if (!spConnected()) return `<div class="spcard"><p><b>🎧 Blind abspielen</b> – verbinde Spotify, dann startet ▶ den Song direkt auf deinem Handy, ohne dass Spotify aufgeht und den Titel zeigt.</p><button class="btn alt block" id="spcon">Mit Spotify verbinden</button></div>`;
   if (!sp.loaded && !sp.loading) { sp.loading = true; spDevices().then(() => { sp.loading = false; render(); }); }
-  const opts = sp.devices.map(d => `<option value="${esc(d.id)}"${d.id===sp.dev?' selected':''}>${esc(d.name)} (${esc(d.type)})${d.is_active?' · aktiv':''}</option>`).join('');
+  const missing = sp.dev && sp.dev !== 'active' && !sp.devices.some(d => d.id === sp.dev);
+  const opts = `<option value="active"${sp.dev==='active'?' selected':''}>▶ Gerät, auf dem Spotify gerade läuft</option>`
+    + (missing ? `<option value="${esc(sp.dev)}" selected>${esc(ls.get('hd-sp-devname') || 'Gewähltes Gerät')} – gerade nicht erreichbar</option>` : '')
+    + sp.devices.map(d => `<option value="${esc(d.id)}"${d.id===sp.dev?' selected':''}>${devIcon(d.type)} ${esc(d.name)}${d.is_active?' · spielt gerade':''}</option>`).join('');
   return `<div class="spcard"><p><b>🎧 Spotify verbunden</b> – Songs laufen blind auf dem gewählten Gerät.</p>
-    <div class="field"><label for="spdev">Abspielen auf</label><div class="sprow"><select id="spdev">${opts || '<option value="">Kein Gerät gefunden</option>'}</select><button class="btn alt" id="spref" type="button">↻</button></div>
-    ${!sp.devices.length && sp.loaded ? '<span class="hint">Öffne die Spotify-App auf deinem Handy, spiel kurz irgendwas an, komm zurück und tippe auf ↻.</span>' : ''}${sp.err ? `<span class="hint" style="color:var(--bad)">${esc(sp.err)}</span>` : ''}</div>
+    <div class="field"><label for="spdev">Abspielen auf</label><div class="sprow"><select id="spdev">${opts}</select><button class="btn alt" id="spref" type="button" aria-label="Geräte neu laden">↻</button></div>
+    <span class="hint">${missing ? '<b>Dein gewähltes Gerät ist gerade offline.</b> ' : ''}Dein Handy oder ein Lautsprecher fehlt? Spotify-App öffnen, kurz irgendwas abspielen (bei Lautsprechern über das Geräte-Symbol), dann hierher zurückwechseln – die Liste lädt sich von selbst neu.</span>${sp.err ? `<span class="hint" style="color:var(--bad)">${esc(sp.err)}</span>` : ''}</div>
     <div class="field"><label>Startpunkt im Song</label><div class="seg" id="spoff">${[0,30,45,60].map(n=>`<button type="button" aria-pressed="${n===sp.off}" data-n="${n}">${n?'0:'+String(n).padStart(2,'0'):'Anfang'}</button>`).join('')}</div></div>
     <button class="linkbtn" id="spout" type="button">Spotify trennen</button></div>`;
 }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || !spConnected() || !isHost) return;
+  spDevices().then(() => { if (room && room.meta && room.meta.status === 'lobby') render(); }); });
 function bindSp(){
   const c = document.getElementById('spcon'); if (c) c.onclick = () => spConnect();
-  const d = document.getElementById('spdev'); if (d) d.onchange = () => { sp.dev = d.value; ls.set('hd-sp-dev', sp.dev); };
+  const d = document.getElementById('spdev'); if (d) d.onchange = () => { sp.dev = d.value; spSaveDev(); };
   const r = document.getElementById('spref'); if (r) r.onclick = async () => { r.disabled = true; await spDevices(); render(); toast(sp.devices.length ? sp.devices.length + ' Gerät(e) gefunden' : 'Kein Gerät gefunden'); };
   const o = document.getElementById('spoff'); if (o) o.onclick = e => { const b = e.target.closest('button'); if (!b) return; sp.off = +b.dataset.n; ls.set('hd-sp-off', sp.off); o.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
   const x = document.getElementById('spout'); if (x) x.onclick = () => { ls.set('hd-sp', ''); sp.loaded = false; sp.devices = []; render(); };
