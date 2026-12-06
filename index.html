@@ -252,6 +252,13 @@ details.grev summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--m
 .tb .nm{display:grid}.tbs{font-size:13px;color:var(--mute);font-weight:600}
 .trow.tguess .t{font-size:24px}
 @media(max-width:760px){.rslots{grid-template-columns:minmax(0,1fr)}.grow{grid-template-columns:minmax(0,1fr) auto auto}.grow .gq{grid-column:1/-1;order:5}}
+.spcard{background:rgba(29,185,84,.08);border:1px solid rgba(29,185,84,.35);border-radius:16px;padding:14px 16px;margin:0 0 16px}
+.spcard p{margin:0 0 10px}
+.sprow{display:flex;gap:8px}.sprow select{flex:1;min-width:0;background:var(--bg2);color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;min-height:48px}
+.sprow .btn{padding:0 16px;min-height:48px}
+.linkbtn{background:none;border:0;color:var(--mute);text-decoration:underline;font-size:13px;padding:4px 0;cursor:pointer}
+.hsong .gw{min-width:0}.hsong .gin{margin-top:8px}
+button.play{border:0;cursor:pointer;font-family:inherit}
 </style>
 </head>
 <body>
@@ -478,7 +485,6 @@ async function revealSong(i){
   const r = R(), q = room.plan[r], s = BYID[q.s[i]], g = guessesFor(i), patch = { ['songs/'+r+'/'+i+'/rv']: Date.now() };
   if (!songSt(i).p) { patch['songs/'+r+'/'+i+'/p'] = Date.now(); patch['songs/'+r+'/'+i+'/last'] = Date.now(); }
   for (const [id, p] of activePlayers()) {
-    if (id === room.meta.host) continue;
     const res = judge(g[id], s); patch['gres/'+r+'/'+i+'/'+id] = res;
     const add = GUESS_PTS * (res.t + res.a); if (add) patch['players/'+id+'/score'] = (p.score||0) + add;
   }
@@ -498,7 +504,7 @@ let gTimers = {};
 function saveGuess(i){
   const t = document.querySelector(`input[data-g="${i}|t"]`), a = document.querySelector(`input[data-g="${i}|a"]`); if (!t || !a) return;
   if (songSt(i).rv) return;
-  store.update(code, { ['guesses/'+R()+'/'+i+'/'+pid]: { t: t.value.slice(0,80), a: a.value.slice(0,80) } }).then(() => { const el = document.getElementById('gs'+i); if (el) el.textContent = (t.value||a.value) ? '✓ gespeichert' : ''; });
+  return store.update(code, { ['guesses/'+R()+'/'+i+'/'+pid]: { t: t.value.slice(0,80), a: a.value.slice(0,80) } }).then(() => { const el = document.getElementById('gs'+i); if (el) el.textContent = (t.value||a.value) ? '✓ gespeichert' : ''; });
 }
 async function reveal(){
   const r = R(), q = room.plan[r], ord = orderIdx(q), bonus = room.meta.bonus ?? 2, patch = { 'meta/status':'reveal' };
@@ -590,9 +596,9 @@ function renderTVJoin(){
 function renderCreate(){
   $app.innerHTML = top() + `<div class="card" style="max-width:560px;margin:0 auto">
     <h2>Neues Spiel</h2>
-    <p class="mute">Dieses Gerät wird das Musik-Gerät: Hier spielst du die Songs in Spotify an und deckst sie auf.</p>
+    <p class="mute">Dieses Gerät steuert die Musik: Hier startest du die Songs und deckst sie auf.</p>
     <div class="field"><label>Wie viele Runden (Jahre)?</label><div class="seg" id="rounds">${[10,20,30,40,50].map(n=>`<button aria-pressed="${n===ui.rounds}" data-n="${n}">${n}</button>`).join('')}</div></div>
-    <div class="field"><label for="hn">Spielst du selbst mit? Dann dein Name</label><input id="hn" maxlength="18" autocomplete="nickname" placeholder="leer lassen = nur Musik" value="${esc(ls.get('hd-name')||'')}"><span class="hint">Als Admin siehst du die Titel vorher – du punktest daher nur bei der Reihenfolge, nicht beim Raten.</span></div>
+    <div class="field"><label for="hn">Spielst du selbst mit? Dann dein Name</label><input id="hn" maxlength="18" autocomplete="nickname" placeholder="leer lassen = nur Musik" value="${esc(ls.get('hd-name')||'')}"><span class="hint">Du rätst ganz normal mit: In der Lobby verbindest du Spotify, dann laufen die Songs blind auf deinem Handy und auch du siehst Titel und Interpret erst beim Aufdecken.</span></div>
     <div class="actions"><button class="btn" id="mk">Lobby öffnen</button><button class="btn alt" id="bk">Zurück</button></div></div>`;
   document.getElementById('rounds').onclick = e => { const b=e.target.closest('button'); if(!b) return; ui.rounds=+b.dataset.n; document.querySelectorAll('#rounds button').forEach(x=>x.setAttribute('aria-pressed', x===b)); };
   document.getElementById('bk').onclick = renderHome;
@@ -625,8 +631,9 @@ function hostLobby(){
       <div class="sep"></div>
       <div class="field"><label>Runden</label><div class="seg" id="rounds">${[10,20,30,40,50].map(n=>`<button aria-pressed="${n===room.meta.rounds}" data-n="${n}">${n}</button>`).join('')}</div></div>
       <div class="field"><label>Bonus, wenn alle vier Plätze stimmen</label><div class="seg" id="bonus">${[0,1,2,3,4].map(n=>`<button aria-pressed="${n===bonus}" data-n="${n}">+${n}</button>`).join('')}</div></div>
+      ${spCard()}
       <button class="btn block" id="go" ${ps.length?'':'disabled'}>Spiel starten</button>
-      <p class="hint" style="margin-top:10px">Tipp: Lass dieses Gerät an der Anlage. Die Songs öffnen sich in Spotify, danach wechselst du hierher zurück und deckst auf.</p>
+      <p class="hint" style="margin-top:10px">${spConnected() ? 'Tipp: Spotify einmal auf dem Handy offen lassen (darf im Hintergrund laufen), dann startet ▶ hier den Song blind.' : 'Ohne Spotify-Verbindung öffnen sich die Songs in der Spotify-App – dort siehst du den Titel.'}</p>
       <div class="sep"></div>
       <p class="small"><b>📺 Fernseher dazuholen:</b> Öffne die Seite im Browser des Fernsehers oder Laptops, tippe auf „Auf Fernseher zeigen“ und gib den Code <b>${esc(code)}</b> ein. Oder direkt: <span class="url">${esc(tvLink(code))}</span></p>
     </div></section>`;
@@ -634,7 +641,7 @@ function hostLobby(){
   document.getElementById('rounds').onclick = e => { const b=e.target.closest('button'); if(b) store.update(code, {'meta/rounds': +b.dataset.n}); };
   document.getElementById('bonus').onclick = e => { const b=e.target.closest('button'); if(b) store.update(code, {'meta/bonus': +b.dataset.n}); };
   document.getElementById('go').onclick = e => { e.target.disabled = true; startGame(); };
-  bindKick();
+  bindKick(); bindSp();
 }
 function songRow(id, i, opts={}){
   const s = BYID[id];
@@ -643,7 +650,7 @@ function songRow(id, i, opts={}){
 const spLink = (id, i, label, cls) => `<a class="play${cls||''}" data-play="${i}" href="https://open.spotify.com/track/${esc(id)}" target="_blank" rel="noopener">${label}</a>`;
 let openRev = new Set();
 function guessReview(i){
-  const g = guessesFor(i), gr = gresFor(i), ps = activePlayers().filter(([id]) => id !== room.meta.host);
+  const g = guessesFor(i), gr = gresFor(i), ps = activePlayers();
   if (!ps.length) return '';
   const nt = ps.filter(([id]) => (gr[id]||{}).t).length, na = ps.filter(([id]) => (gr[id]||{}).a).length;
   const rows = ps.map(([id,p]) => { const x = g[id] || {}, r = gr[id] || { t:0, a:0 };
@@ -656,35 +663,134 @@ function rankSlots(q){
   return `<div class="rslots">${[0,1,2,3].map(k => { const i = mr[k]; return `<div class="rslot${i!==undefined?' on':''}"><span class="rk">${k+1}.</span><span class="rt">${i!==undefined?esc(BYID[q.s[i]].t):'<span class="mute">frei</span>'}</span></div>`; }).join('')}</div>`;
 }
 const rankBtn = i => { const pos = rankOfPlayer(pid).indexOf(i); return `<button class="rbtn${pos>=0?' on':''}" data-rank="${i}">${pos>=0?`Platz ${pos+1} ✕`:'Platz wählen'}</button>`; };
+/* ---------- Spotify-Fernsteuerung (Web API, PKCE) ---------- */
+const SP_ID = window.SPOTIFY_CLIENT_ID || '', SP_REDIRECT = location.origin + location.pathname.replace(/index\.html$/,'');
+const sp = { dev: ls.get('hd-sp-dev') || '', off: +(ls.get('hd-sp-off') ?? 45), devices: [], loaded: false, loading: false, err: '' };
+function spTok(){ try { return JSON.parse(ls.get('hd-sp') || 'null'); } catch(e) { return null; } }
+const spConnected = () => !!(SP_ID && spTok());
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function spConnect(){
+  const v = b64url(crypto.getRandomValues(new Uint8Array(48))); ls.set('hd-sp-ver', v);
+  const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  const q = new URLSearchParams({ client_id: SP_ID, response_type: 'code', redirect_uri: SP_REDIRECT, code_challenge_method: 'S256', code_challenge: ch,
+    scope: 'user-read-playback-state user-modify-playback-state', state: 'hd-' + (code || '') });
+  location.href = 'https://accounts.spotify.com/authorize?' + q;
+}
+async function spToken(body){
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: SP_ID, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { if (body.grant_type === 'refresh_token') ls.set('hd-sp', ''); throw new Error(j.error_description || j.error || 'Spotify-Anmeldung fehlgeschlagen'); }
+  const old = spTok() || {}; ls.set('hd-sp', JSON.stringify({ at: j.access_token, rt: j.refresh_token || old.rt, exp: Date.now() + (j.expires_in - 60) * 1000 }));
+}
+async function spAccess(){ const t = spTok(); if (!t) throw new Error('Spotify ist nicht verbunden'); if (Date.now() > t.exp) await spToken({ grant_type: 'refresh_token', refresh_token: t.rt }); return spTok().at; }
+async function spApi(method, path, body){
+  const at = await spAccess();
+  const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 204 || r.status === 202) return null;
+  const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch(e) {}
+  if (!r.ok) { const e = new Error((j && j.error && j.error.message) || ('Spotify-Fehler ' + r.status)); e.status = r.status; e.reason = j && j.error && j.error.reason; throw e; }
+  return j;
+}
+async function spDevices(){
+  try { const j = await spApi('GET', '/me/player/devices'); sp.devices = (j && j.devices) || []; sp.err = '';
+    if (!sp.devices.some(d => d.id === sp.dev)) { const a = sp.devices.find(d => d.is_active) || sp.devices.find(d => d.type === 'Smartphone') || sp.devices[0]; sp.dev = a ? a.id : ''; ls.set('hd-sp-dev', sp.dev); }
+  } catch(e) { sp.err = e.message; }
+  sp.loaded = true; return sp.devices;
+}
+const devQ = () => sp.dev ? '?device_id=' + encodeURIComponent(sp.dev) : '';
+async function spPlay(trackId){
+  const body = { uris: ['spotify:track:' + trackId], position_ms: sp.off * 1000 };
+  try { await spApi('PUT', '/me/player/play' + devQ(), body); }
+  catch(e) { if (e.status === 404) { await spDevices(); if (sp.dev) { await spApi('PUT', '/me/player/play' + devQ(), body); return; } } throw e; }
+}
+async function spPause(){ try { await spApi('PUT', '/me/player/pause' + devQ()); } catch(e) { if (e.status !== 403) throw e; } }
+const spHelp = e => e.status === 404 || /device/i.test(e.message) ? 'Kein Spotify-Gerät gefunden. Öffne kurz die Spotify-App auf dem Handy, wechsle zurück und tippe nochmal auf ▶.'
+  : e.status === 403 ? 'Spotify erlaubt das Abspielen nicht (Premium nötig oder Konto nicht freigeschaltet).' : 'Spotify: ' + e.message;
+async function spCallback(){
+  const st = params.get('state') || '';
+  if (!st.startsWith('hd-')) return;
+  const rc = st.slice(3), c = params.get('code'), err = params.get('error');
+  params.delete('code'); params.delete('state'); params.delete('error'); if (rc) params.set('r', rc);
+  history.replaceState(null, '', location.pathname + (rc ? '?r=' + rc : ''));
+  if (err) { toast('Spotify-Verbindung abgebrochen'); return; }
+  try { await spToken({ grant_type: 'authorization_code', code: c, redirect_uri: SP_REDIRECT, code_verifier: ls.get('hd-sp-ver') || '' }); toast('Spotify verbunden ✓'); }
+  catch(e) { toast('Spotify-Verbindung fehlgeschlagen: ' + e.message); }
+}
+function spCard(){
+  if (!SP_ID) return '';
+  if (!spConnected()) return `<div class="spcard"><p><b>🎧 Blind abspielen</b> – verbinde Spotify, dann startet ▶ den Song direkt auf deinem Handy, ohne dass Spotify aufgeht und den Titel zeigt.</p><button class="btn alt block" id="spcon">Mit Spotify verbinden</button></div>`;
+  if (!sp.loaded && !sp.loading) { sp.loading = true; spDevices().then(() => { sp.loading = false; render(); }); }
+  const opts = sp.devices.map(d => `<option value="${esc(d.id)}"${d.id===sp.dev?' selected':''}>${esc(d.name)} (${esc(d.type)})${d.is_active?' · aktiv':''}</option>`).join('');
+  return `<div class="spcard"><p><b>🎧 Spotify verbunden</b> – Songs laufen blind auf dem gewählten Gerät.</p>
+    <div class="field"><label for="spdev">Abspielen auf</label><div class="sprow"><select id="spdev">${opts || '<option value="">Kein Gerät gefunden</option>'}</select><button class="btn alt" id="spref" type="button">↻</button></div>
+    ${!sp.devices.length && sp.loaded ? '<span class="hint">Öffne die Spotify-App auf deinem Handy, spiel kurz irgendwas an, komm zurück und tippe auf ↻.</span>' : ''}${sp.err ? `<span class="hint" style="color:var(--bad)">${esc(sp.err)}</span>` : ''}</div>
+    <div class="field"><label>Startpunkt im Song</label><div class="seg" id="spoff">${[0,30,45,60].map(n=>`<button type="button" aria-pressed="${n===sp.off}" data-n="${n}">${n?'0:'+String(n).padStart(2,'0'):'Anfang'}</button>`).join('')}</div></div>
+    <button class="linkbtn" id="spout" type="button">Spotify trennen</button></div>`;
+}
+function bindSp(){
+  const c = document.getElementById('spcon'); if (c) c.onclick = () => spConnect();
+  const d = document.getElementById('spdev'); if (d) d.onchange = () => { sp.dev = d.value; ls.set('hd-sp-dev', sp.dev); };
+  const r = document.getElementById('spref'); if (r) r.onclick = async () => { r.disabled = true; await spDevices(); render(); toast(sp.devices.length ? sp.devices.length + ' Gerät(e) gefunden' : 'Kein Gerät gefunden'); };
+  const o = document.getElementById('spoff'); if (o) o.onclick = e => { const b = e.target.closest('button'); if (!b) return; sp.off = +b.dataset.n; ls.set('hd-sp-off', sp.off); o.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  const x = document.getElementById('spout'); if (x) x.onclick = () => { ls.set('hd-sp', ''); sp.loaded = false; sp.devices = []; render(); };
+}
+async function hostPlay(i, linkEl){
+  const id = room.plan[R()].s[i];
+  playSong(i);
+  if (!spConnected()) return true; /* Link öffnet Spotify normal */
+  try { await spPlay(id); toast('▶ Song ' + (i+1) + ' läuft'); } catch(e) { toast(spHelp(e)); }
+  return false;
+}
+
+/* ---------- Admin-Ansicht einer Runde (inkrementell, damit Eingaben erhalten bleiben) ---------- */
+let hqKey = null;
+function hCard(i){
+  const q = room.plan[R()], id = q.s[i], s = BYID[id], st = songSt(i), np = nowPlaying() === i, plays = !!room.players[pid], con = spConnected();
+  const playBtn = (label, alt) => con ? `<button class="play${alt?' alt':''}" data-hplay="${i}">${label}</button>` : `<a class="play${alt?' alt':''}" data-play="${i}" href="https://open.spotify.com/track/${esc(id)}" target="_blank" rel="noopener">${label}</a>`;
+  if (!st.p && !st.rv) return { k: 'h' + con, cls: 'song hsong hiddensong2', html: `<span class="num">${i+1}</span><div><div class="t">Song ${i+1}</div><div class="a">verdeckt · noch nicht gespielt</div></div><div class="side">${playBtn('▶ Abspielen')}</div>` };
+  if (!st.rv) { const g = plays ? (guessesFor(i)[pid] || {}) : null;
+    return { k: 'p' + con, cls: 'song hsong playing guessing', html: `<span class="num">${i+1}</span><div class="gw"><div class="t">🎧 Song ${i+1} läuft verdeckt</div><div class="a" id="hg${i}"></div>
+      ${plays ? `<div class="gin"><input data-g="${i}|t" placeholder="Dein Tipp: Titel" autocomplete="off" maxlength="80" value="${esc(g.t||'')}"><input data-g="${i}|a" placeholder="Dein Tipp: Interpret" autocomplete="off" maxlength="80" value="${esc(g.a||'')}"></div><div class="gsv" id="gs${i}">${g.t||g.a?'✓ gespeichert':'Auch du rätst mit: je 0,5 Punkte'}</div>` : ''}</div>
+      <div class="side">${playBtn('▶ Nochmal', true)}${con ? '<button class="play alt" data-pause="1">⏸</button>' : ''}<button class="rvb" data-rv="${i}">Aufdecken</button></div>` }; }
+  const gr = gresFor(i), pos = rankOfPlayer(pid).indexOf(i), mine = gr[pid];
+  const res = plays && mine ? `<div class="gres">${mine.t?'<span class="okm">✓ Titel +0,5</span>':'<span class="nom">✗ Titel</span>'} · ${mine.a?'<span class="okm">✓ Interpret +0,5</span>':'<span class="nom">✗ Interpret</span>'}</div>` : '';
+  const k = 'r' + con + pos + (np?'p':'') + JSON.stringify(gr) + (openRev.has(i)?'o':'') + activePlayers().map(([x])=>x).join(',');
+  return { k, cls: 'song hsong' + (np?' playing':'') + (pos>=0?' ranked':''), html: `<span class="num">${i+1}</span><div><div class="t">${esc(s.t)} <span class="rvtag">aufgedeckt</span></div><div class="a">${esc(s.a)}</div>${res}${guessReview(i)}</div><div class="side">${playBtn('▶ Nochmal', true)}${plays ? rankBtn(i) : ''}</div>` };
+}
 function hostQuestion(){
-  const m = room.meta, q = room.plan[m.round], ps = activePlayers(), np = nowPlaying(), plays = !!room.players[pid], guessers = ps.filter(([id]) => id !== m.host);
-  const cards = q.s.map((id, i) => { const s = BYID[id], st = songSt(i), g = guessesFor(i);
-    const nG = guessers.filter(([pi]) => g[pi] && (g[pi].t || g[pi].a)).length;
-    let body = '', act = '';
-    if (!st.p) act = spLink(id, i, '▶ Abspielen');
-    else if (!st.rv) { act = spLink(id, i, '▶ Nochmal', ' alt') + `<button class="rvb" data-rv="${i}">Aufdecken</button>`; body = `<div class="gstat">🎧 läuft verdeckt · ${nG} von ${guessers.length} haben geraten</div>`; }
-    else { act = spLink(id, i, '▶ Nochmal', ' alt') + (plays ? rankBtn(i) : ''); body = guessReview(i); }
-    return `<div class="song hsong${st.rv?'':' unplayed'}${np===i?' playing':''}"><span class="num">${i+1}</span><div><div class="t">${esc(s.t)}${st.rv?' <span class="rvtag">aufgedeckt</span>':''}</div><div class="a">${esc(s.a)}</div>${body}</div><div class="side">${act}</div></div>`; }).join('');
-  const ar = allRevealed(), done = ps.filter(([id]) => rankDone(id)).length;
-  $app.innerHTML = top() + `<section class="stage">
-    <div class="yearbox">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
-    <div>
-      <p class="mute">${ar ? 'Alle vier sind aufgedeckt. Jetzt sortiert jeder nach Streams.' : 'Spiel einen Song an – er bleibt bei allen verdeckt, bis du „Aufdecken“ tippst. Solange raten alle Titel und Interpret.'}</p>
-      <div class="songs" id="mine">${cards}</div>
-      ${plays && q.s.some((_,i)=>songSt(i).rv) ? `<div class="sep"></div><p><b>Deine Reihenfolge</b> <span class="mute">– meiste Streams zuerst</span></p>${rankSlots(q)}` : ''}
-      <div class="sep"></div>
-      <p><b>${ar ? `${done} von ${ps.length}` : '–'}</b> ${ar ? 'haben ihre Reihenfolge fertig' : 'Reihenfolge startet, wenn alle vier Songs aufgedeckt sind'}</p>
-      ${statusChips(id => ar && rankDone(id), true)}
-      <p class="hint" style="margin-top:10px">${allVoted()?'<b style="color:var(--gold)">Alle sind fertig – gleich wird aufgedeckt.</b>':'Aufgedeckt wird automatisch, sobald alle ihre Reihenfolge fertig haben. Ist jemand gegangen, entferne ihn mit ×.'}</p>
-    </div></section>`;
-  bindKick();
-  document.querySelectorAll('details.grev').forEach(d => d.addEventListener('toggle', () => { const i = +d.dataset.rev; d.open ? openRev.add(i) : openRev.delete(i); }));
-  document.getElementById('mine').onclick = e => {
-    const p = e.target.closest('a[data-play]'); if (p) { playSong(+p.dataset.play); return; }
-    const r = e.target.closest('button[data-rv]'); if (r) { r.disabled = true; revealSong(+r.dataset.rv); return; }
-    const t = e.target.closest('button[data-tog]'); if (t) { const [i, id, k] = t.dataset.tog.split('|'); toggleRes(+i, id, k); return; }
-    const b = e.target.closest('button[data-rank]'); if (b) rankTap(+b.dataset.rank);
-  };
+  const m = room.meta, q = room.plan[m.round], key = code + ':' + m.round + ':' + (m.started||0), plays = !!room.players[pid];
+  if (hqKey !== key || !document.getElementById('hq')) {
+    hqKey = key;
+    $app.innerHTML = `<div id="ptop"></div><section class="stage" id="hq">
+      <div class="yearbox">${disc(q.y)}<div><div class="rnd">Runde ${m.round+1} von ${m.rounds}</div><h2 style="margin:4px 0 0">${q.y}</h2></div></div>
+      <div><p class="mute" id="hhint"></p><div class="songs" id="mine">${q.s.map((_,i)=>`<div id="hc${i}"></div>`).join('')}</div>
+      <div id="hrank"></div><div class="sep"></div><div id="hstat"></div></div></section>`;
+    const mine = document.getElementById('mine');
+    mine.addEventListener('click', async e => {
+      const hp = e.target.closest('[data-hplay]'); if (hp) { hp.disabled = true; await hostPlay(+hp.dataset.hplay); hp.disabled = false; return; }
+      const p = e.target.closest('a[data-play]'); if (p) { playSong(+p.dataset.play); return; }
+      if (e.target.closest('[data-pause]')) { try { await spPause(); toast('⏸ Pause'); } catch(err) { toast(spHelp(err)); } return; }
+      const r = e.target.closest('button[data-rv]'); if (r) { r.disabled = true; const i = +r.dataset.rv; clearTimeout(gTimers[i]); if (room.players[pid]) await saveGuess(i); revealSong(i); return; }
+      const t = e.target.closest('button[data-tog]'); if (t) { const [i, id, k] = t.dataset.tog.split('|'); toggleRes(+i, id, k); return; }
+      const b = e.target.closest('button[data-rank]'); if (b) rankTap(+b.dataset.rank);
+    });
+    mine.addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details.grev'); if (!d) return; const i = +d.dataset.rev; d.open ? openRev.add(i) : openRev.delete(i); }, true);
+    mine.addEventListener('input', e => { const inp = e.target.closest('input[data-g]'); if (!inp) return; const i = +inp.dataset.g.split('|')[0];
+      const el = document.getElementById('gs'+i); if (el) el.textContent = '…'; clearTimeout(gTimers[i]); gTimers[i] = setTimeout(() => saveGuess(i), 350); });
+    mine.addEventListener('change', e => { const inp = e.target.closest('input[data-g]'); if (inp) { const i = +inp.dataset.g.split('|')[0]; clearTimeout(gTimers[i]); saveGuess(i); } });
+  }
+  document.getElementById('ptop').innerHTML = top();
+  q.s.forEach((_, i) => { const el = document.getElementById('hc'+i), c = hCard(i); if (el.dataset.k !== c.k) { el.dataset.k = c.k; el.className = c.cls; el.innerHTML = c.html; }
+    const hg = document.getElementById('hg'+i); if (hg) { const g = guessesFor(i), gs = activePlayers().filter(([pi]) => pi !== pid); hg.textContent = `${gs.filter(([pi]) => g[pi] && (g[pi].t || g[pi].a)).length} von ${gs.length} anderen haben geraten`; } });
+  const ar = allRevealed(), ps = activePlayers(), done = ps.filter(([id]) => rankDone(id)).length;
+  document.getElementById('hhint').textContent = ar ? 'Alle vier sind aufgedeckt. Jetzt sortiert jeder nach Streams.'
+    : spConnected() ? 'Tippe ▶ – der Song läuft blind auf deinem Spotify-Gerät. Wenn alle geraten haben, tippe „Aufdecken“.'
+    : 'Spiel einen Song an – er bleibt bei allen verdeckt, bis du „Aufdecken“ tippst. Achtung: Ohne Spotify-Verbindung zeigt die Spotify-App den Titel.';
+  const hr = document.getElementById('hrank'), hrh = plays && q.s.some((_,i)=>songSt(i).rv) ? `<div class="sep"></div><p><b>Deine Reihenfolge</b> <span class="mute">– meiste Streams zuerst</span></p>${rankSlots(q)}` : '';
+  if (hr.dataset.h !== hrh) { hr.innerHTML = hrh; hr.dataset.h = hrh; }
+  const sh = `<p><b>${ar ? `${done} von ${ps.length}` : '–'}</b> ${ar ? 'haben ihre Reihenfolge fertig' : 'Reihenfolge startet, wenn alle vier Songs aufgedeckt sind'}</p>${statusChips(id => ar && rankDone(id), true)}
+    <p class="hint" style="margin-top:10px">${allVoted()?'<b style="color:var(--gold)">Alle sind fertig – gleich wird aufgedeckt.</b>':'Aufgedeckt wird automatisch, sobald alle ihre Reihenfolge fertig haben. Ist jemand gegangen, entferne ihn mit ×.'}</p>`;
+  const hs = document.getElementById('hstat'); if (hs.dataset.h !== sh) { hs.innerHTML = sh; hs.dataset.h = sh; bindKick(); }
 }
 function revealOrder(q, mine){
   const ord = rankOf(q.s), max = BYID[ord[0]].p, mr = mine ? rankOfPlayer(pid) : [];
@@ -856,7 +962,7 @@ function tvBoardHtml(withDelta, limit){
   return rows.slice(0, limit).join('') + (rows.length > limit ? `<div class="tb"><span></span><span class="nm" style="color:var(--mute)">+ ${rows.length-limit} weitere</span><span></span><span></span></div>` : '');
 }
 function tvRow(i){
-  const q = room.plan[R()], s = BYID[q.s[i]], st = songSt(i), np = nowPlaying() === i, gs = activePlayers().filter(([id]) => id !== room.meta.host);
+  const q = room.plan[R()], s = BYID[q.s[i]], st = songSt(i), np = nowPlaying() === i, gs = activePlayers();
   if (!st.p && !st.rv) return { k:'h', cls:'trow thid', html:`<span class="n">${i+1}</span><div><div class="t">Song ${i+1}</div><div class="a">kommt gleich …</div></div><span></span>` };
   if (!st.rv) { const g = guessesFor(i), n = gs.filter(([id]) => g[id] && (g[id].t || g[id].a)).length;
     return { k:'p'+n, cls:'trow tguess tplay', html:`<span class="n">${i+1}</span><div><div class="t">🎧 Song ${i+1} läuft – ratet Titel &amp; Interpret!</div><div class="a">${n} von ${gs.length} haben geraten</div></div><span class="tlive">▶ läuft</span>` }; }
@@ -889,7 +995,7 @@ function tvDyn(){
 
 /* ---------- Start ---------- */
 render();
-loadSongs().then(() => {
+spCallback().catch(() => {}).then(loadSongs).then(() => {
   const c = (params.get('r')||'').toUpperCase();
   if (c && TVM) { store.get(c).then(v => { if (!v || !v.meta) { toast('Dieses Spiel gibt es nicht mehr'); params.delete('r'); params.delete('tv'); history.replaceState(null,'',location.pathname); renderHome(); return; } enterTV(c); }); return; }
   if (c) { store.get(c).then(v => { if (!v || !v.meta) { toast('Dieses Spiel gibt es nicht mehr'); params.delete('r'); renderHome(); return; }
