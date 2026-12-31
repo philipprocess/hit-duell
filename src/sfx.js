@@ -1,9 +1,12 @@
 /* Klangeffekte, live erzeugt (keine Dateien). Laufen auf dem Fernseher, ohne Fernseher auf dem Handy des Admins. */
 import { ls } from './util.js';
 let ctx = null, out = null, noise = null;
-export const sfx = { on: ls.get('hd-sfx') !== '0', ready: false };
+export const sfx = { on: ls.get('hd-sfx') !== '0', ready: false, mute: false };
+/* Läuft Spotify auf demselben iPhone, unterbricht schon das Bereithalten eigener Töne die Musik. Dann bleibt die Seite ganz still. */
+export function sfxMute(v) { if (sfx.mute === v) return; sfx.mute = v; if (v && ctx) { try { ctx.close(); } catch (e) {} ctx = out = noise = null; sfx.ready = false; } }
 export function sfxSet(v) { sfx.on = v; ls.set('hd-sfx', v ? '1' : '0'); }
 export function sfxUnlock() {
+  if (sfx.mute) return;
   try {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)(); out = ctx.createGain(); out.gain.value = .5;
@@ -13,7 +16,7 @@ export function sfxUnlock() {
     ctx.resume(); sfx.ready = true;
   } catch (e) {}
 }
-const go = () => sfx.on && ctx && ctx.state === 'running';
+const go = () => sfx.on && !sfx.mute && ctx && ctx.state === 'running';
 function tone(f, t = 0, d = .2, { type = 'sine', v = .3, to = 0, a = .005 } = {}) {
   const o = ctx.createOscillator(), g = ctx.createGain(), s = ctx.currentTime + t; o.type = type; o.frequency.setValueAtTime(f, s); if (to) o.frequency.exponentialRampToValueAtTime(to, s + d);
   g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(v, s + a); g.gain.exponentialRampToValueAtTime(.0008, s + d); o.connect(g); g.connect(out); o.start(s); o.stop(s + d + .03);

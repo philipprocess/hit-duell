@@ -117,6 +117,7 @@
 .dk{max-width:564px;margin:0 auto;display:grid;gap:10px;padding-top:13px;--deep:rgba(0,0,0,.45)}
 .dks{font-weight:650;font-size:16px;line-height:1.25;display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:22px}.dks .lnk{padding:4px 0;white-space:nowrap}
 .dks.bad{color:#FFD0D6}
+.wake p{font-weight:650;font-size:16px;line-height:1.35}.wake .btn{white-space:nowrap;padding-left:12px;padding-right:12px}.wake .btn.glass{flex:none;padding-left:18px;padding-right:18px}.wl{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}.wl .lnk{padding:6px 4px;font-size:15px}
 .dkr{display:flex;gap:12px;align-items:stretch}.dkr .btn{flex:1}
 .rnd{flex:none;width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.17);display:grid;place-items:center;font-size:25px}
 .bar{display:block;height:5px;margin:-13px -18px 3px;background:rgba(255,255,255,.16);overflow:hidden}.bar i{display:block;height:100%;background:var(--pop);transform-origin:0 50%;transform:scaleX(0);transition:transform .2s linear}

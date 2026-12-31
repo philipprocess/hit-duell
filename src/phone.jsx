@@ -1,5 +1,5 @@
 /* Handy-Ansichten: Mitspieler und Admin */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ls, params, LOCAL, PATH, fmt, fp, punkte, liste, calm, osCalm, setMotion, shuffle } from './util.js';
 import { store } from './store.js';
 import { BYID, N_SONGS, orderIdx, shortTitle } from './songs.js';
@@ -172,9 +172,8 @@ function Tv() {
 /* ---------- Musik einstellen ---------- */
 export function Music() {
   const src = g.meta().src === 'sp' ? 'sp' : 'dz', out = g.meta().out === 'tv' ? 'tv' : 'host';
-  const setSrc = v => { ls.set('hd-src', v); mu.stopHere(); g.setMeta({ src: v }); };
   return <div class="music">
-    {mu.hasSp && <Seg label="Quelle" value={src} onPick={setSrc} options={[['dz', 'Hörproben'], ['sp', 'Spotify']]} />}
+    {mu.hasSp && <Seg label="Quelle" value={src} onPick={mu.setSource} options={[['dz', 'Hörproben'], ['sp', 'Spotify']]} />}
     {src === 'dz' ? <>
       <p>Pro Song laufen 30 Sekunden von Deezer, verdeckt und ohne Anmeldung.</p>
       <p class="lbl">Der Ton kommt aus</p>
@@ -185,13 +184,13 @@ export function Music() {
         : g.tvSound() ? <p class="okl"><Icon n="check" /> Der Fernseher spielt den Ton ab.</p>
         : <p class="note">Klick einmal auf den Fernseher (Maus oder Fernbedienung), dann gibt er den Ton frei.</p>}
     </> : <Spotify />}
-    <label class="switch"><input type="checkbox" checked={sfx.on} onChange={e => { sfxSet(e.target.checked); sfxUnlock(); change(); }} /><i /><span>Effekte auf diesem Gerät, wenn kein Fernseher da ist</span></label>
+    {src === 'dz' && <label class="switch"><input type="checkbox" checked={sfx.on} onChange={e => { sfxSet(e.target.checked); sfxUnlock(); change(); }} /><i /><span>Effekte auf diesem Gerät, wenn kein Fernseher da ist</span></label>}
   </div>;
 }
 function Spotify() {
   useEffect(() => { mu.spLoad(); }, []);
   if (!mu.spConnected()) return <><p>Ganze Songs auf dem Spotify-Gerät deiner Wahl. Klappt nur mit Konten, die für Hit-Duell eingetragen sind (höchstens fünf), und mit Premium.</p><Btn kind="ink" onClick={() => mu.spConnect()}>Mit Spotify verbinden</Btn></>;
-  if (sp.blocked) return <div class="note"><p><b>Dieses Spotify-Konto ist nicht freigeschaltet.</b> Anmelden hat geklappt, aber Spotify lässt für private Spiele nur eingetragene Konten zu. Mit den Hörproben geht es sofort weiter.</p><div class="row"><Btn onClick={() => { ls.set('hd-src', 'dz'); g.setMeta({ src: 'dz' }); }}>Hörproben nehmen</Btn><Btn kind="ink" onClick={() => mu.spConnect(true)}>Anderes Konto</Btn></div></div>;
+  if (sp.blocked) return <div class="note"><p><b>Dieses Spotify-Konto ist nicht freigeschaltet.</b> Anmelden hat geklappt, aber Spotify lässt für private Spiele nur eingetragene Konten zu. Mit den Hörproben geht es sofort weiter.</p><div class="row"><Btn onClick={() => mu.setSource('dz')}>Hörproben nehmen</Btn><Btn kind="ink" onClick={() => mu.spConnect(true)}>Anderes Konto</Btn></div></div>;
   const miss = sp.dev && sp.dev !== 'active' && !sp.devices.some(d => d.id === sp.dev);
   return <>
     <label class="line sel"><span>Gerät</span><select value={sp.dev || 'active'} onChange={e => { sp.dev = e.target.value; mu.spSaveDev(); change(); }}>
@@ -201,6 +200,7 @@ function Spotify() {
     </select></label>
     {sp.err && <p class="err">{sp.err}</p>}
     <p class="hint">{sp.loading ? 'Geräte werden gesucht …' : 'Handy oder Lautsprecher fehlt? Spotify öffnen, dort kurz etwas abspielen, hierher zurückwechseln.'}</p>
+    <p class="hint">Jeder Song läuft weiter, bis der nächste startet. Wird es still, legt das iPhone Spotify nämlich nach wenigen Sekunden schlafen.</p>
     <p class="lbl">Einstieg in den Song</p>
     <Seg label="Einstieg" value={sp.off} onPick={v => { sp.off = v; ls.set('hd-sp-off', v); change(); }} options={[[0, 'Anfang'], [30, '0:30'], [45, '0:45'], [60, '1:00']]} />
     <div class="row"><Btn kind="ink" onClick={() => mu.spDevices().then(d => toast(d.length ? d.length + (d.length === 1 ? ' Gerät gefunden.' : ' Geräte gefunden.') : 'Kein Gerät gefunden.'))}>Geräte neu suchen</Btn><Btn kind="plain" onClick={mu.spOut}>Spotify trennen</Btn></div>
@@ -300,6 +300,8 @@ function Dock({ setSheet }) {
   const m = g.meta(), cur = g.currentSong(), nx = g.nextSong(), ps = g.players(), [busy, setBusy] = useState(false);
   const act = f => async () => { sfxUnlock(); setBusy(true); try { await f(); } finally { setBusy(false); } };
   if (m.status === 'reveal') { const last = m.round + 1 >= m.rounds; return <div class="dk"><Btn disabled={busy} onClick={act(g.nextRound)}>{last ? 'Zur Siegerehrung' : 'Nächstes Jahr'}</Btn></div>; }
+  if (mu.isSp() && M.st === 'asleep' && M.r === g.R()) return <Wake i={M.i} />;
+  const spWait = mu.isSp() && M.st === 'loading' && M.r === g.R();
   if (g.allRevealed()) {
     const miss = ps.filter(([id]) => !g.rankDone(id)), pl = M.st === 'playing' && M.i === cur;
     return <div class="dk"><div class="miss">{miss.length ? <><span class="toks">{miss.slice(0, 7).map(([id, p]) => <Token p={p} key={id} cls={p.on === false ? 'dim' : ''} />)}</span><span>{miss.length === 1 ? `${miss[0][1].name} sortiert noch.` : `${miss.length} von ${ps.length} sortieren noch.`}</span></> : <span>Alle fertig, gleich wird aufgelöst.</span>}</div>
@@ -308,13 +310,20 @@ function Dock({ setSheet }) {
   const hidden = cur >= 0 && !g.songSt(cur).rv, others = ps.filter(([id]) => id !== pid), n = others.filter(([id]) => g.hasGuess(cur, id)).length;
   const here = M.i === cur && M.r === g.R(), tv = mu.onTv() && g.tvOn(), stopped = tv ? !!m.stop : here ? M.st !== 'playing' && M.st !== 'loading' : true;
   const tvSt = tv && Object.values(G.room.tv || {}).find(t => t && t.i === cur && t.st);
-  const line = here && M.st === 'loading' ? 'Song lädt …' : (here && M.err) || (tvSt && tvSt.st === 'error' ? 'Der Fernseher kann die Hörprobe nicht laden.' : '') ||
-    (hidden ? (others.length ? `${n} von ${others.length} ${others.length === 1 ? 'Mitspieler hat' : 'Mitspielern haben'} getippt.` : 'Der Song läuft verdeckt.') : cur < 0 ? (mu.isSp() ? 'Musik über Spotify' : tv ? 'Der Ton kommt aus dem Fernseher.' : 'Der Ton kommt aus diesem Gerät.') : 'Weiter, wenn alle soweit sind.');
+  const line = spWait ? `Song ${M.i + 1} startet …` : here && M.st === 'loading' ? 'Song lädt …' : (here && M.err) || (tvSt && tvSt.st === 'error' ? 'Der Fernseher kann die Hörprobe nicht laden.' : '') ||
+    (hidden ? (others.length ? `${n} von ${others.length} ${others.length === 1 ? 'Mitspieler hat' : 'Mitspielern haben'} getippt.` : 'Der Song läuft verdeckt.') : cur < 0 ? (mu.isSp() ? (M.st === 'playing' ? 'Der letzte Song läuft bis zum nächsten weiter.' : 'Musik über Spotify') : tv ? 'Der Ton kommt aus dem Fernseher.' : 'Der Ton kommt aus diesem Gerät.') : 'Weiter, wenn alle soweit sind.');
   return <div class="dk">{cur >= 0 && <Bar i={cur} key={g.R() + '-' + cur} />}
     <p class={'dks' + ((here && M.err) ? ' bad' : '')}>{line}{cur < 0 && <button type="button" class="lnk" onClick={() => setSheet('music')}>Musik einstellen</button>}</p>
     <div class="dkr">{cur >= 0 && <button type="button" class="rnd" data-pp aria-label={stopped ? 'Abspielen' : 'Pause'} onClick={() => stopped ? mu.hostResume(cur) : mu.hostPause()}><Icon n={stopped ? (here && M.st === 'paused' ? 'play' : 'again') : 'pause'} /></button>}
       {hidden ? <Btn data-rv={cur} disabled={busy} onClick={act(async () => { if (flush) await flush(); await mu.hostReveal(cur); })}>Aufdecken</Btn>
-        : <Btn data-hplay={nx} disabled={busy} onClick={() => { sfxUnlock(); mu.hostPlay(nx); }}><Icon n="play" /> Song {nx + 1} abspielen</Btn>}</div></div>;
+        : <Btn data-hplay={nx} disabled={busy || spWait} onClick={() => { sfxUnlock(); mu.hostPlay(nx); }}><Icon n="play" /> Song {nx + 1} abspielen</Btn>}</div></div>;
+}
+
+/* Spotify ist auf dem iPhone eingeschlafen: hinspringen, Play tippen, zurück. Der Song startet dann von selbst. */
+function Wake({ i }) {
+  return <div class="dk wake"><p>Spotify schläft. Öffne es, tippe dort auf Play und komm zurück. Song {i + 1} startet dann von selbst.</p>
+    <div class="dkr"><a class="btn pop" href="spotify:">Spotify öffnen</a><Btn kind="glass" onClick={() => mu.spRun(i, 3)}>Nochmal</Btn></div>
+    <div class="wl">{M.took && <button type="button" class="lnk" onClick={() => mu.spTrust(i)}>Ich höre ihn schon</button>}<button type="button" class="lnk" onClick={() => mu.toSamples(i)}>Hörproben nehmen</button></div></div>;
 }
 
 /* ---------- Auflösung ---------- */
@@ -327,7 +336,8 @@ function Result() {
   /* Gewartet wird nur auf einen Fernseher, der beim Start der Auflösung schon da war. Kommt einer später dazu, bleibt das Ergebnis stehen. */
   if (!seen[k]) seen[k] = { t: G.first ? 1 : Date.now(), tv: g.tvOn() };
   const at0 = seen[k].t, tv = seen[k].tv && g.tvOn(), wait = tv && Date.now() - at0 < RACE_MS;
-  useEffect(() => { if (G.isHost) { mu.stopHere(true); mu.spStop(); } }, [k]);
+  /* Spotify läuft hier absichtlich weiter, sonst ist es beim nächsten Song nicht mehr erreichbar */
+  useEffect(() => { if (G.isHost) mu.stopHere(true); }, [k]);
   useEffect(() => { if (!wait) return; const t = setTimeout(() => force(x => x + 1), RACE_MS - (Date.now() - at0) + 50); return () => clearTimeout(t); }, [k, wait]);
   const p = g.me(), l = p && g.lastOf(p), ord = orderIdx(q), mr = g.rankOfPlayer(pid), max = BYID[q.s[ord[0]]].p, live = at0 > 1 && Date.now() - at0 < RACE_MS + 9000;
   useEffect(() => { if (!wait && live && l && l.hits === 4) fx.burst(.5, .45, 80); }, [wait]);
@@ -345,7 +355,7 @@ function Result() {
 /* ---------- Siegerehrung ---------- */
 function Final() {
   const y = useLobbyYear(8000), pls = g.places(), my = pls.find(x => x.id === pid), top = pls[0], win = pls.filter(x => x.place === 1).map(x => x.p.name), wonBy = `Gewonnen ${win.length > 1 ? 'haben' : 'hat'} ${liste(win)}.`, [sheet, setSheet] = useState(''), aw = g.awards(), plan = (G.room.plan || []).slice(0, g.R() + 1);
-  useEffect(() => { mu.stopHere(true); if (G.first) return; const w = g.tvOn() ? 5200 : 300; const t = setTimeout(() => { if (my && my.place === 1) { fx.fireworks(9000, true); fx.sides(60); } else fx.burst(.5, .35, 70); }, w); return () => clearTimeout(t); }, []);
+  useEffect(() => { mu.stopHere(true); if (G.isHost) mu.spStop(); if (G.first) return; const w = g.tvOn() ? 5200 : 300; const t = setTimeout(() => { if (my && my.place === 1) { fx.fireworks(9000, true); fx.sides(60); } else fx.burst(.5, .35, 70); }, w); return () => clearTimeout(t); }, []);
   const songs = []; plan.forEach((q, r) => q.s.forEach((id, i) => { const x = ((G.room.songs || {})[r] || {})[i]; if (x && x.rv) songs.push({ s: BYID[id], cv: x.cv }); }));
   return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} dock={G.isHost && <div class="dk"><Btn onClick={() => { mu.unlockHere(); g.backToLobby(); }}>Neues Spiel in dieser Lobby</Btn></div>}>
     <section class="label fin">{my ? <><Token p={my.p} cls="xl pop-in" /><h1>{my.place === 1 ? 'Du hast gewonnen!' : `Platz ${my.place}`}</h1><p>{my.place === 1 ? punkte(my.p.score) + '. Glückwunsch!' : `${punkte(my.p.score)}. ${wonBy}`}</p></> : top && <><Token p={top.p} cls="xl pop-in" /><h1>{liste(win)} {win.length > 1 ? 'haben' : 'hat'} gewonnen!</h1><p>{punkte(top.p.score)}</p></>}</section>
@@ -357,6 +367,7 @@ function Final() {
 
 /* ---------- Auswahl der Ansicht ---------- */
 export function Phone() {
+  useLayoutEffect(() => { mu.syncSound(); });
   if (G.fatal) return <Frame y={1974} head={<Logo />}><section class="card"><h1>Das klappt gerade nicht.</h1><p>{G.fatal}</p><Btn onClick={() => location.reload()}>Neu laden</Btn></section></Frame>;
   if (!G.ready || (G.code && !G.room)) return <Frame y={1974} head={<Logo />} cls="ctrd"><div class="look"><Device year="1974" on /><p>Lädt …</p></div></Frame>;
   if (!G.room) return G.view === 'create' ? <Create /> : G.view === 'join' ? <Join code={g.cleanCode(params.get('r'))} /> : G.view === 'tvjoin' ? <TvJoin /> : <Home />;

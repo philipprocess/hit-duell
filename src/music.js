@@ -4,7 +4,8 @@
 import { ls, params, sleep, LOCAL, HOME, PATH } from './util.js';
 import { store } from './store.js';
 import { BYID, shortTitle } from './songs.js';
-import { G, change, toast, Q, R, songSt, meta, markPlaying, markStopped, revealSong, lastCall, addCover, tvOn, tvSound, tvSay, nextSong, at_ } from './game.js';
+import { sfxMute } from './sfx.js';
+import { G, change, toast, Q, R, songSt, meta, markPlaying, markStopped, setMeta, revealSong, lastCall, addCover, tvOn, tvSound, tvSay, nextSong, at_ } from './game.js';
 
 export const M = { st: 'idle', i: -1, r: -1, err: '', len: 30 };
 export const isSp = () => !!(G.room && meta().src === 'sp');
@@ -106,7 +107,7 @@ export function playHere(i) {
   track(s.dz).then(c => { if (M.i === i && M.r === R()) start(c); }, e => { if (M.i === i) fail('Die Hörprobe lädt nicht (' + e.message + '). Nochmal auf Abspielen tippen.'); });
 }
 export function stopHere(soft) {
-  if (!audio || audio.paused) { if (M.st === 'playing' || M.st === 'loading') M.st = 'paused'; return; }
+  if (!audio || audio.paused) { if (!isSp() && (M.st === 'playing' || M.st === 'loading')) M.st = 'paused'; return; }
   if (!soft) { audio.pause(); return; }
   let v = 1; const t = setInterval(() => { v -= .12; if (v <= 0) { clearInterval(t); audio.pause(); try { audio.volume = 1; } catch (e) {} } else { try { audio.volume = Math.max(0, v); } catch (e) {} } }, 80);
 }
@@ -122,20 +123,26 @@ export function airPlay() { const a = el(); if (!a.src) a.src = SILENCE; try { a
 /* Kleiner Klangtest über denselben Weg wie die Musik (gibt den Ton auf dem iPhone gleich mit frei) */
 let jingle = '';
 export function testSound() { const a = el(); jingle = jingle || wav([[0, 523.25], [.16, 659.25], [.32, 783.99], [.48, 1046.5]], 1.7); M.i = -1; M.st = 'idle'; a.dataset.u = ''; a.src = jingle; const p = a.play(); if (p && p.catch) p.catch(() => toast('Der Ton ist gesperrt. Lautstärke prüfen und nochmal tippen.')); }
-export function unlockHere() { const a = el(); if (a.dataset.u && !a.paused) return; a.dataset.u = ''; a.src = SILENCE; const p = a.play(); return p && p.catch ? p.catch(() => {}) : null; }
+export function unlockHere() { if (isSp() && !G.tv) return null; const a = el(); if (a.dataset.u && !a.paused) return; a.dataset.u = ''; a.src = SILENCE; const p = a.play(); return p && p.catch ? p.catch(() => {}) : null; }
+
+/* Im Spotify-Betrieb macht das Gerät des Admins selbst keinen Ton: Auf dem iPhone hält Spotify an, sobald eine andere App oder Seite Ton anmeldet. */
+let quiet = false;
+export function syncSound() {
+  const q = !!(G.room && G.isHost && !G.tv && isSp()); if (q === quiet) return; quiet = q; sfxMute(q);
+  if (q && audio) { const a = audio; audio = null; M.i = -1; M.st = 'idle'; try { a.pause(); a.removeAttribute('src'); a.load(); } catch (e) {} a.remove(); }
+  try { if (navigator.audioSession) navigator.audioSession.type = q ? 'ambient' : 'auto'; } catch (e) {}
+}
 
 /* ---------- Was der Admin auslöst ---------- */
 export async function hostPlay(i) {
   if (isSp()) {
     if (!spConnected()) { toast('Spotify ist nicht verbunden. Öffne „Musik“ und verbinde es, oder nimm die Hörproben.', 6000); return; }
-    M.i = i; M.r = R(); M.st = 'loading'; change();
-    try { await spPlay(BYID[Q().s[i]].id); M.st = 'playing'; await markPlaying(i); } catch (e) { M.st = 'error'; toast(spHelp(e), 7000); }
-    change(); return;
+    return spRun(i);
   }
   if (onTv() && tvOn()) { markPlaying(i); if (!tvSound()) toast('Klick einmal auf den Fernseher, damit dort der Ton läuft.', 6000); return; }
   playHere(i); markPlaying(i);
 }
-export async function hostPause() { if (isSp()) { try { await spPause(); M.st = 'paused'; } catch (e) { toast(spHelp(e), 6000); } change(); } else if (onTv()) markStopped(); else stopHere(); }
+export async function hostPause() { if (isSp()) { spSeq++; try { await spPause(); M.st = 'paused'; if (onPhone()) toast('Pausiert. Auf dem iPhone schläft Spotify nach einer Pause schnell ein. Dann hilft dir das Spiel beim Aufwecken.', 6000); } catch (e) { toast(spHelp(e), 6000); } change(); } else if (onTv()) markStopped(); else stopHere(); }
 export function hostResume(i) { if (isSp() || onTv()) hostPlay(i); else if (M.i === i && audio && audio.dataset.u && !audio.ended && audio.currentTime > 0) resumeHere(); else hostPlay(i); }
 export async function hostReveal(i) {
   const r = R(), s = BYID[Q().s[i]], c = known(s.dz);
@@ -178,7 +185,7 @@ async function spToken(body) {
   const old = spTok() || {}; ls.set('hd-sp', JSON.stringify({ at: j.access_token, rt: j.refresh_token || old.rt, exp: Date.now() + (j.expires_in - 60) * 1000 }));
 }
 async function spAccess() { const t = spTok(); if (!t) throw new Error('Spotify ist nicht verbunden'); if (Date.now() > t.exp) await spToken({ grant_type: 'refresh_token', refresh_token: t.rt }); return spTok().at; }
-async function spApi(method, path, body) {
+async function spApi(method, path, body, soft) {
   const tok = await spAccess();
   const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 204 || r.status === 202) return null;
@@ -186,7 +193,7 @@ async function spApi(method, path, body) {
   if (!r.ok) {
     const e = new Error((j && j.error && j.error.message) || txt.slice(0, 160) || ('Fehler ' + r.status)); e.status = r.status; e.reason = j && j.error && j.error.reason;
     /* Spotify lässt private Apps nur für den Besitzer und bis zu fünf eingetragene Konten zu. Anmelden klappt trotzdem, erst die Anfragen werden abgelehnt. */
-    if (r.status === 403 && (/regist|allowlist|dashboard|not approved/i.test(e.message) || (method === 'GET' && e.reason !== 'PREMIUM_REQUIRED'))) { e.blocked = true; sp.blocked = true; }
+    if (r.status === 403 && !soft && (/regist|allowlist|dashboard|not approved/i.test(e.message) || (method === 'GET' && e.reason !== 'PREMIUM_REQUIRED'))) { e.blocked = true; sp.blocked = true; }
     throw e;
   }
   return j;
@@ -207,7 +214,8 @@ export function spSaveDev() { ls.set('hd-sp-dev', sp.dev); const d = sp.devices.
 export function spOut() { ls.del('hd-sp'); Object.assign(sp, { loaded: false, devices: [], err: '', blocked: false }); change(); }
 const devQ = () => sp.dev && sp.dev !== 'active' ? '?device_id=' + encodeURIComponent(sp.dev) : '';
 async function spPlay(id) {
-  const body = { uris: ['spotify:track:' + id], position_ms: sp.off * 1000 };
+  /* Dreimal derselbe Song: So wird es auch bei langem Grübeln nicht still. Bei Stille legt das iPhone Spotify nach wenigen Sekunden schlafen. */
+  const u = 'spotify:track:' + id, body = { uris: [u, u, u], position_ms: sp.off * 1000 };
   try { await spApi('PUT', '/me/player/play' + devQ(), body); }
   catch (e) {
     if (e.status !== 404) throw e; await spDevices(); let q = devQ();
@@ -216,7 +224,47 @@ async function spPlay(id) {
   }
 }
 async function spPause() { try { await spApi('PUT', '/me/player/pause' + devQ()); } catch (e) { if (e.status !== 403 || e.blocked) throw e; } }
-export const spStop = () => { if (isSp() && spConnected() && M.st === 'playing') spPause().catch(() => {}); };
+export const spStop = () => { if (isSp() && spConnected() && (M.st === 'playing' || M.st === 'loading')) { spSeq++; M.st = 'paused'; spPause().catch(() => {}); } };
+const onPhone = () => { const d = sp.devices.find(x => x.id === sp.dev) || sp.devices.find(x => x.is_active); return !!d && d.type === 'Smartphone'; };
+
+/* Start mit Rückfrage: Ein schlafendes Spotify nimmt den Befehl oft an und spielt trotzdem nichts. Erst wenn der Song wirklich läuft, gilt er als gestartet. */
+let spSeq = 0;
+const nm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 12);
+const isSong = (it, s) => !!it && (it.id === s.id || (it.linked_from && it.linked_from.id === s.id) || (nm(it.name) !== '' && nm(it.name) === nm(s.t)));
+async function spConfirm(s, my) {
+  let seen = 0, last = null;
+  for (const w of [450, 600, 800, 1000]) {
+    await sleep(w); if (my !== spSeq) return false;
+    try { const p = await spApi('GET', '/me/player', null, true); seen++; last = p; if (p && p.is_playing && isSong(p.item, s)) return true; } catch (e) {}
+  }
+  /* Keine Rückfrage möglich oder es spielt etwas mit anderem Namen: dem angenommenen Befehl vertrauen */
+  return !seen || !!(last && last.is_playing);
+}
+export async function spRun(i, n = 2) {
+  if (M.st === 'loading' && M.i === i && M.r === R()) return; /* doppelt getippt */
+  const my = ++spSeq, r = R(), s = BYID[Q().s[i]], cur = () => my === spSeq && G.room && R() === r;
+  Object.assign(M, { i, r, st: 'loading', err: '', took: false }); change();
+  let ok = false;
+  try {
+    for (let k = 0; k < n && !ok; k++) {
+      if (k) { await sleep(500); if (!cur()) return; await spDevices(); }
+      if (!cur()) return;
+      try { await spPlay(s.id); M.took = true; } catch (e) { M.took = false; if (e.status === 404 || e.status >= 500) continue; throw e; }
+      ok = await spConfirm(s, my);
+    }
+  } catch (e) { if (cur()) { M.st = 'error'; toast(spHelp(e), 7000); change(); } return; }
+  if (!cur()) return;
+  if (ok) { M.st = 'playing'; await markPlaying(i); } else M.st = 'asleep';
+  change();
+}
+/* Falls die Rückfrage danebenliegt und der Song doch zu hören ist */
+export function spTrust(i) { spSeq++; M.st = 'playing'; markPlaying(i); change(); }
+/* Notausgang: diesen Song sofort als Hörprobe spielen und dabei bleiben */
+export function toSamples(i) {
+  spSeq++; spPause().catch(() => {}); ls.set('hd-src', 'dz'); G.room.meta.src = 'dz'; setMeta({ src: 'dz' }); syncSound();
+  if (onTv() && tvOn()) markPlaying(i); else { playHere(i); markPlaying(i); }
+}
+export function setSource(v) { if (v === 'dz') { spSeq++; if (isSp() && spConnected() && M.st === 'playing') spPause().catch(() => {}); } else stopHere(); ls.set('hd-src', v); M.st = 'idle'; M.i = -1; setMeta({ src: v }); }
 export const spHelp = e => e.blocked ? 'Dieses Spotify-Konto ist für Hit-Duell nicht freigeschaltet. Nimm die Hörproben, die laufen ohne Anmeldung.'
   : e.status === 404 || /device/i.test(e.message) ? 'Kein Spotify-Gerät erreichbar. Öffne kurz die Spotify-App, spiel etwas an, wechsle zurück und tippe nochmal auf Abspielen.'
   : e.status === 403 ? 'Spotify erlaubt das Abspielen nicht. Dafür braucht das Konto Premium.' : 'Spotify meldet: ' + e.message;
@@ -229,7 +277,8 @@ export async function spCallback() {
   try { await spToken({ grant_type: 'authorization_code', code: c, redirect_uri: SP_REDIRECT, code_verifier: ls.get('hd-sp-ver') || '' }); sp.loading = true; await spDevices(); if (!sp.blocked) toast('Spotify ist verbunden.'); }
   catch (e) { toast('Spotify konnte nicht verbunden werden: ' + e.message, 7000); }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && G.isHost && isSp() && spConnected()) spDevices(); });
+/* Zurück aus der Spotify-App: den wartenden Song von selbst starten */
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || !G.isHost || !isSp() || !spConnected()) return; if (M.st === 'asleep' && Q() && M.r === R() && M.i >= 0) spRun(M.i, 6); else if (M.st !== 'loading') spDevices(); });
 
 /* ---------- Ganze Songs woanders hören ---------- */
 export const appleLink = s => 'https://music.apple.com/de/search?term=' + encodeURIComponent(shortTitle(s.t) + ' ' + s.a.split(',')[0]);
