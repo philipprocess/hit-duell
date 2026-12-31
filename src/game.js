@@ -1,5 +1,5 @@
 /* Spielzustand und Ablauf. G ist der eine gemeinsame Zustand, change() zeichnet neu. */
-import { ls, params, LOCAL, rid, at } from './util.js';
+import { ls, params, LOCAL, rid, at, PATH } from './util.js';
 import { store } from './store.js';
 import { BYID, N_SONGS, GUESS_PTS, buildPlan, orderIdx, judge } from './songs.js';
 
@@ -67,8 +67,8 @@ const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => CODE_CH[b % CODE_CH.length]).join('');
 export const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const keep = () => (LOCAL ? '&local=1' : '') + (params.get('pid') ? '&pid=' + params.get('pid') : '') + (params.get('now') ? '&now=' + params.get('now') : '');
-export const joinUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '?r=' + G.code + (LOCAL ? '&local=1' : '');
-export const tvUrl = () => location.origin + location.pathname.replace(/index\.html$/, '') + '?tv=1&r=' + G.code + (LOCAL ? '&local=1' : '');
+export const joinUrl = () => location.origin + PATH + '?r=' + G.code + (LOCAL ? '&local=1' : '');
+export const tvUrl = () => location.origin + PATH + '?tv=1&r=' + G.code + (LOCAL ? '&local=1' : '');
 const setUrl = q => history.replaceState(null, '', location.pathname + (q ? '?' + q.replace(/^&/, '') : ''));
 
 function freeColor(ps) { const used = new Set(Object.values(ps || {}).map(p => p && p.c)); for (let i = 0; i < 12; i++) if (!used.has(i)) return i; return Math.floor(Math.random() * 12); }

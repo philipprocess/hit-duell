@@ -1,6 +1,6 @@
 /* Fernseher-Ansicht: eine Bühne von 1280 × 720, auf den Bildschirm skaliert */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { fp, punkte, liste, clamp, calm, setMotion } from './util.js';
+import { fp, punkte, liste, clamp, calm, setMotion, PATH } from './util.js';
 import { BYID, N_SONGS, orderIdx, shortTitle, tinyTitle } from './songs.js';
 import { decOf } from './decades.js';
 import { Device } from './devices.jsx';
@@ -30,7 +30,7 @@ const Top = ({ bare, act }) => <header class="tt"><Logo size={38} /><span class=
 function TvLobby({ y, act }) {
   const n = g.players().length, cnt = useRef(n);
   useEffect(() => { if (n > cnt.current) play.join(n); cnt.current = n; }, [n]);
-  const host = location.host + location.pathname.replace(/index\.html$/, '').replace(/\/$/, '');
+  const host = location.host + PATH.replace(/\/$/, '');
   return <><header class="tt"><Logo size={60} /><span class="ttr"><NyeClock />{!act && <Act />}</span></header>
     <div class="lb-dev"><Device year={y} on key={y} cls="drop-in" /></div>
     <section class="lb-card"><Qr text={g.joinUrl()} /><div><h1>Spielt mit.</h1><p>Handykamera auf den Code halten.</p><Fit max={104} min={50} wide={100} slim={54} lines={1} cls="lb-code">{G.code}</Fit><p class="lb-url">{host}</p></div></section>

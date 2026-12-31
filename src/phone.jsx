@@ -1,6 +1,6 @@
 /* Handy-Ansichten: Mitspieler und Admin */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ls, params, LOCAL, fmt, fp, punkte, liste, calm, osCalm, setMotion, shuffle } from './util.js';
+import { ls, params, LOCAL, PATH, fmt, fp, punkte, liste, calm, osCalm, setMotion, shuffle } from './util.js';
 import { store } from './store.js';
 import { BYID, N_SONGS, orderIdx, shortTitle } from './songs.js';
 import { decOf, DECADES } from './decades.js';
@@ -164,7 +164,7 @@ function Invite() {
 function Tv() {
   const n = g.tvOn();
   return <div class="tvh">{n ? <p class="okl"><Icon n="check" /> Ein Fernseher ist verbunden.</p> : <p>Öffne auf dem Fernseher, Laptop oder iPad diese Adresse:</p>}
-    <p class="addr">{location.host + location.pathname.replace(/index\.html$/, '')}</p>
+    <p class="addr">{location.host + PATH}</p>
     <p>Dort „Auf dem Fernseher zeigen“ wählen und <b>{G.code}</b> eingeben. Ein iPad oder MacBook bringst du per AirPlay (Bildschirm synchronisieren) auf einen Apple TV.</p>
     <Btn kind="ink" onClick={async () => { try { await navigator.clipboard.writeText(g.tvUrl()); toast('Fernseher-Link kopiert.'); } catch (e) { toast(g.tvUrl(), 8000); } }}>Fernseher-Link kopieren</Btn></div>;
 }

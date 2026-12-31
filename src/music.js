@@ -1,7 +1,7 @@
 /* Musik. Zwei Quellen:
    dz = Hörproben (30 Sekunden, Deezer-Schnittstelle), ohne Anmeldung, direkt im Browser, AirPlay-fähig
    sp = Spotify-Fernsteuerung (ganze Songs), nur für freigeschaltete Konten */
-import { ls, params, sleep, LOCAL } from './util.js';
+import { ls, params, sleep, LOCAL, HOME, PATH } from './util.js';
 import { store } from './store.js';
 import { BYID, shortTitle } from './songs.js';
 import { G, change, toast, Q, R, songSt, meta, markPlaying, markStopped, revealSong, lastCall, addCover, tvOn, tvSound, tvSay, nextSong, at_ } from './game.js';
@@ -157,7 +157,8 @@ export function tvAudio(ready) {
 }
 
 /* ---------- Spotify-Fernsteuerung (Web API, Anmeldung per PKCE) ---------- */
-const SP_ID = window.SPOTIFY_CLIENT_ID || '', SP_REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
+/* Die Spotify-Anmeldung ist nur für die Hauptadresse hinterlegt */
+const SP_ID = HOME && window.SPOTIFY_CLIENT_ID || '', SP_REDIRECT = location.origin + PATH;
 export const sp = { dev: ls.get('hd-sp-dev') || '', off: +(ls.get('hd-sp-off') ?? 45), devices: [], loaded: false, loading: false, err: '', blocked: false };
 export const hasSp = !!SP_ID;
 const spTok = () => { try { return JSON.parse(ls.get('hd-sp') || 'null'); } catch (e) { return null; } };

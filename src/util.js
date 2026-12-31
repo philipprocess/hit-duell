@@ -1,6 +1,9 @@
 /* Kleine Helfer */
 export const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 export const params = new URLSearchParams(location.search);
+/* Auf GitHub Pages öffnet sich der Ordner von selbst. Auf einem Spiegel-Server muss „index.html“ in Einladungslink und QR-Code stehen bleiben. */
+export const HOME = /(^|\.)github\.io$|^localhost$|^127\./.test(location.hostname);
+export const PATH = HOME ? location.pathname.replace(/index\.html$/, '') : location.pathname;
 export const LOCAL = !window.FIREBASE_CONFIG || params.get('local') === '1';
 export const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 export const fmt = m => m >= 1000 ? (m / 1000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Mrd.' : Math.round(m).toLocaleString('de-DE') + ' Mio.';
