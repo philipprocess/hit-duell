@@ -324,13 +324,15 @@ function Board({ list }) {
 }
 function Result() {
   const q = g.Q(), r = g.R(), k = G.code + r + (g.meta().started || 0), [sheet, setSheet] = useState(''), [, force] = useState(0);
-  if (!seen[k]) seen[k] = G.first ? 1 : Date.now();
-  const tv = g.tvOn(), wait = tv && Date.now() - seen[k] < RACE_MS;
-  useEffect(() => { if (G.isHost) { mu.stopHere(true); mu.spStop(); } const left = RACE_MS - (Date.now() - seen[k]); if (tv && left > 0) { const t = setTimeout(() => force(x => x + 1), left + 50); return () => clearTimeout(t); } }, [k]);
-  const p = g.me(), l = p && g.lastOf(p), ord = orderIdx(q), mr = g.rankOfPlayer(pid), max = BYID[q.s[ord[0]]].p, live = seen[k] > 1 && Date.now() - seen[k] < RACE_MS + 9000;
+  /* Gewartet wird nur auf einen Fernseher, der beim Start der Auflösung schon da war. Kommt einer später dazu, bleibt das Ergebnis stehen. */
+  if (!seen[k]) seen[k] = { t: G.first ? 1 : Date.now(), tv: g.tvOn() };
+  const at0 = seen[k].t, tv = seen[k].tv && g.tvOn(), wait = tv && Date.now() - at0 < RACE_MS;
+  useEffect(() => { if (G.isHost) { mu.stopHere(true); mu.spStop(); } }, [k]);
+  useEffect(() => { if (!wait) return; const t = setTimeout(() => force(x => x + 1), RACE_MS - (Date.now() - at0) + 50); return () => clearTimeout(t); }, [k, wait]);
+  const p = g.me(), l = p && g.lastOf(p), ord = orderIdx(q), mr = g.rankOfPlayer(pid), max = BYID[q.s[ord[0]]].p, live = at0 > 1 && Date.now() - at0 < RACE_MS + 9000;
   useEffect(() => { if (!wait && live && l && l.hits === 4) fx.burst(.5, .45, 80); }, [wait]);
   /* Ohne Fernseher macht das Handy des Admins den Ton zur Auflösung */
-  useEffect(() => { if (tv || !G.isHost || seen[k] === 1) return; const t = [0, 1, 2].map(n => setTimeout(() => play.lock(n), 150 + n * 900)).concat(setTimeout(() => play.fanfare(), 2850)); return () => t.forEach(clearTimeout); }, [k]);
+  useEffect(() => { if (tv || !G.isHost || at0 === 1) return; const t = [0, 1, 2].map(n => setTimeout(() => play.lock(n), 150 + n * 900)).concat(setTimeout(() => play.fanfare(), 2850)); return () => t.forEach(clearTimeout); }, [k]);
   const head = <Head sheet={sheet} setSheet={setSheet} />;
   if (wait) return <Frame y={q.y} head={head} cls="ctrd"><div class="look"><Device year={q.y} on cls="pop-in" /><h1>Schaut auf den Fernseher.</h1><p>Dort läuft die Auflösung.</p></div></Frame>;
   return <Frame y={q.y} head={head} dock={G.isHost && <Dock setSheet={setSheet} />}>
