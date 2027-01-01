@@ -136,7 +136,7 @@ export function enter(c) {
     const inRoom = !!at(v, 'players', pid, 'name');
     if (!pres && inRoom) { pres = true; stopPres = store.presence(c, pid); }
     if (pres && !inRoom) { pres = false; stopPresence(); }
-    if (G.isHost && !hostPres) { hostPres = store.hostPresence(c); store.update(c, { 'meta/hi': INST }); if (v.meta.status === 'play') G.tap = true; /* nach dem Neuladen braucht der Ton erst wieder einen Fingertipp */ }
+    if (G.isHost && !hostPres) { hostPres = store.hostPresence(c); store.update(c, { 'meta/hi': INST }); if (v.meta.status === 'play' && !tvPlays()) G.tap = true; /* nach dem Neuladen braucht der Ton hier erst wieder einen Fingertipp */ }
     if (!G.isHost && hostPres) { hostPres(); hostPres = null; }
     change();
   }, e => { G.fatal = 'Verbindung zum Spiel fehlgeschlagen: ' + e.message; change(); });
