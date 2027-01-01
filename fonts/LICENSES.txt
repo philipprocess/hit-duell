@@ -582,3 +582,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
+
+
+==================== zeichen.woff2 ====================
+Eigene Zeichnung (plus, minus, mal, plusminus) für Hit-Duell.
