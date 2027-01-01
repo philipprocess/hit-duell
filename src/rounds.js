@@ -138,6 +138,8 @@ export function stepOf(q, k, e) {
 export const CUT = [0, 3, 2, 2], FIN_AT = 2100;
 /* Abstand, in dem die Ergebnisse im Finale aufgedeckt werden. Ab elf Leuten etwas dichter, damit es nicht zäh wird. */
 export const finStep = n => Math.min(1300, 13000 / Math.max(1, n));
+/* Ab wann das Handy das Ergebnis des Finales zeigt: nicht vor dem Fernseher */
+export const finMs = (n, tv) => FIN_AT + 300 + (tv ? finStep(n) * n : 0);
 /* Richtige Wette im Duell, die Hälfte bei unentschieden */
 export const BET = 150;
 export const firstStep = (q, e) => q.g === 'duell' && e.n < 3 ? 1 : 0;

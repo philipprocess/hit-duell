@@ -235,6 +235,8 @@
 .chart li:first-child .sb i{background:var(--pop)}
 .mk .ic{font-size:19px;padding:4px;border-radius:50%;width:1.7em;height:1.7em;background:rgba(0,0,0,.14)}.mk.yes .ic{background:#0E8A4B;color:#fff}.mk em{font-style:normal;font-weight:800;font-size:15px;background:#FFC933;color:#2B1703;border-radius:12px;padding:3px 9px}
 @keyframes rise{from{opacity:0;transform:translateY(26px)}}
+/* Leiste nach der Siegerehrung: kommt erst, wenn der Jubel durch ist */
+.dk.in{animation:rise .4s cubic-bezier(.2,.9,.3,1) both}
 @keyframes growx{from{transform:scaleX(0)}}
 
 /* Zwischenstand und Siegerehrung */

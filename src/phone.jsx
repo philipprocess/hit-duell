@@ -5,14 +5,14 @@ import { store } from './store.js';
 import { BYID, shortTitle, fullArtist } from './songs.js';
 import { decOf, DECADES, SECRET } from './decades.js';
 import { Device } from './devices.jsx';
-import { Backdrop, EMOJI, Fit, Icon, Logo, Qr, Seg, Sheet, Sleeve, Toast, Token, worldVars } from './ui.jsx';
+import { Backdrop, EMOJI, Fit, Icon, Logo, Qr, Seg, Sheet, Sleeve, Toast, Token, useAfter, useGuard, usePast, worldVars } from './ui.jsx';
 import * as g from './game.js';
 import { G, pid, change, toast } from './game.js';
 import * as mu from './music.js';
 import { M } from './mstate.js';
 import { sfx, sfxSet, sfxUnlock, play } from './sfx.js';
 import { fx } from './fx.js';
-import { ALL, GAMES, LENGTHS, LEVELS, MORE, minutes } from './rounds.js';
+import { ALL, GAMES, LENGTHS, LEVELS, MORE, finMs, minutes } from './rounds.js';
 import { Round } from './play.jsx';
 import { inst, install, isApp, isIos, isAndroid, inOther, safariUrl } from './app.js';
 
@@ -78,7 +78,7 @@ function Home() {
         <nav class="links"><button type="button" onClick={() => setSheet('rules')}>So geht’s</button><button type="button" onClick={() => go('tvjoin')}>Fernseher</button>{!isApp() && !inst.done && <button type="button" onClick={() => setSheet('app')}>Als App</button>}</nav>
       </div>
     </div>
-    {osCalm() && <p class="foot">{calm() ? 'Animationen sind auf diesem Gerät aus. ' : 'Animationen laufen, obwohl sie auf diesem Gerät aus sind. '}<button type="button" class="lnk" onClick={toggleMotion}>{calm() ? 'Einschalten' : 'Ausschalten'}</button></p>}
+    {calm() && <p class="foot">Animationen sind auf diesem Gerät aus. <button type="button" class="lnk" onClick={toggleMotion}>Einschalten</button></p>}
     {LOCAL && <p class="foot">Testmodus: Das Spiel läuft nur in Tabs dieses Browsers.</p>}
     {sheet === 'app' && <Sheet title="Hit-Duell als App" onClose={close}><p>Mit eigenem Symbol und ohne Browserleiste, kostenlos. Mitspieler brauchen nur den Link oder den QR-Code.</p>{inst.ev ? <Btn onClick={async () => { await install(); close(); change(); }}>Jetzt installieren</Btn> : <AppHelp />}</Sheet>}
     {sheet === 'rules' && <Sheet title="So geht’s" onClose={close}><Rules all /><p class="hint">Ganze Songs über Spotify gibt es nur in der <a href="klassisch/">klassischen Version</a>.</p></Sheet>}
@@ -155,9 +155,9 @@ function TvJoin() {
 
 /* ---------- Kopfzeile, Menü und alles, was von unten hochfährt ---------- */
 export function Head({ sheet, setSheet }) {
-  const p = g.me(), m = g.meta(), s = g.S(), mid = m.status === 'play' && s.N, fac = mid && p && s.ph !== 'intro' && g.Q() && g.Q().g !== 'finale' ? g.factor(pid) : 1;
+  const p = g.me(), m = g.meta(), s = g.S(), mid = m.status === 'play' && s.N, fin = mid && s.ph === 'show' && g.Q() && g.Q().g === 'finale', auf = usePast(fin ? finMs(g.env().n, g.tvOn()) : 0), vor = fin && !auf && g.sum()[pid], fac = mid && p && s.ph !== 'intro' && g.Q() && g.Q().g !== 'finale' ? g.factor(pid) : 1;
   return <>
-    {p ? <button type="button" class="who" aria-label="Name und Figur ändern" onClick={() => setSheet('me')}><Token p={p} /><span><b>{p.name}</b>{m.status !== 'lobby' && <small>{punkte(p.score)}</small>}</span></button> : <span class="who"><Logo /></span>}
+    {p ? <button type="button" class="who" aria-label="Name und Figur ändern" onClick={() => setSheet('me')}><Token p={p} /><span><b>{p.name}</b>{m.status !== 'lobby' && <small>{punkte(vor ? vor.o : p.score)}</small>}</span></button> : <span class="who"><Logo /></span>}
     <span class="hr">{!G.link ? <span class="offl">offline</span> : mid && s.ph !== 'intro' ? <span class="rno">{fac > 1 && <u>×{fac}</u>}Runde {s.n + 1}/{s.N}</span> : null}<button type="button" class="menu" aria-label="Menü" onClick={() => setSheet('menu')}><Icon n="more" /></button></span>
     {sheet && PANEL[sheet] && <Panel k={sheet} to={setSheet} key={sheet} />}
   </>;
@@ -174,7 +174,7 @@ function Menu({ to }) {
     {G.isHost && mid && <Row label="Fernseher und Ton" value={g.tvOn() ? 'Verbunden' : ''} onClick={() => to('sound')} />}
     <Row label="So geht’s" onClick={() => to('rules')} />
     {osCalm() && <Row label="Animationen" value={calm() ? 'Aus' : 'An'} onClick={toggleMotion} />}
-    {G.isHost && mid && s.n + 2 < s.N && <SureRow label="Finale vorziehen" ask="Die nächste Runde wird das Finale?" onYes={() => { close(); g.finaleNext(); toast('Die nächste Runde ist das Finale.', 4000); }} />}
+    {G.isHost && mid && s.n + 2 < s.N && <SureRow label="Finale vorziehen" ask="Wirklich nur noch das Finale?" onYes={() => { close(); g.finaleNext(); toast('Die nächste Runde ist das Finale.', 4000); }} />}
     {G.isHost ? mid ? <SureRow label="Spiel beenden" ask="Wirklich jetzt zur Siegerehrung?" onYes={() => { close(); g.finishNow(); }} /> : <SureRow label="Raum schließen" ask="Wirklich für alle schließen?" onYes={g.endGame} /> : <SureRow label="Spiel verlassen" ask="Wirklich verlassen?" onYes={g.leaveGame} />}
   </div>;
 }
@@ -266,7 +266,8 @@ function Lobby() {
     <section class="card"><h2>So geht’s</h2><Rules /></section>
   </Frame>;
   const start = () => { sfxUnlock(); mu.unlockAudio(); if (g.iPlay()) mu.alive().then(ok => { if (!ok && G.room && g.iPlay()) { M.help = 'tot'; g.pause(); change(); } }); g.startGame(); scrollTo(0, 0); };
-  return <Frame y={y} head={head} cls="lob" dock={<div class="dk"><p class="dks">{n === 0 ? 'Noch ist niemand da.' : n === 1 ? g.me() ? 'Bisher bist nur du dabei.' : 'Eine Person ist dabei.' : `${n} Leute sind dabei.`}</p><Btn disabled={!n} onClick={start}>Spiel starten</Btn></div>}>
+  const tap = useGuard('lobby');
+  return <Frame y={y} head={head} cls="lob" dock={<div class="dk"><p class="dks">{n === 0 ? 'Noch ist niemand da.' : n === 1 ? g.me() ? 'Bisher bist nur du dabei.' : 'Eine Person ist dabei.' : `${n} Leute sind dabei.`}</p><Btn disabled={!n} onClick={tap(start)}>Spiel starten</Btn></div>}>
     <div class="col"><section class="card"><Invite /></section>{n > 0 && <Crowd list={ps} onMe={open('me')} />}</div>
     <section class="card rows">
       <Row label="Länge" value={`${c.len} Runden, ${mins()} Min.`} onClick={open('len')} />
@@ -281,10 +282,13 @@ function Lobby() {
 }
 
 /* ---------- Siegerehrung ---------- */
+/* Steht ein Fernseher, verrät das Handy den Sieger nicht vorher. Die Knöpfe des Admins kommen erst nach dem Jubel, damit kein später Tipp die Siegerehrung wegwischt. */
 function Final() {
+  const tv = useRef(g.tvOn()).current, still = useRef(G.first || g.elapsed() > 9000).current, show = useAfter(4600, still || !tv), done = useAfter(tv ? 9000 : 3500, still);
   const pls = g.places(), win = pls.filter(x => x.place === 1), mine = pls.find(x => x.id === pid), aw = g.awards(), y = useLobbyYear(8000), [sheet, setSheet] = useState(''), songs = g.hist().slice(0, g.N() + 1).flatMap(q => q.s).filter((x, i, a) => a.indexOf(x) === i);
-  useEffect(() => { if (G.first) return; const t = setTimeout(() => { if (G.isHost && !g.tvOn()) { play.fanfare(); } if (win.some(x => x.id === pid) || !g.tvOn()) fx.sides(70); }, g.tvOn() ? 5000 : 500); return () => clearTimeout(t); }, []);
-  return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} dock={G.isHost && <div class="dk"><div class="dkr"><Btn kind="glass" onClick={() => { sfxUnlock(); mu.unlockAudio(); g.extend(MORE); }}>Noch {MORE} Runden</Btn><Btn onClick={g.backToLobby}>Neues Spiel</Btn></div></div>}>
+  useEffect(() => { if (still) return; const t = setTimeout(() => { if (G.isHost && !g.tvOn()) { play.fanfare(); } if (win.some(x => x.id === pid) || !g.tvOn()) fx.sides(70); }, g.tvOn() ? 5000 : 500); return () => clearTimeout(t); }, []);
+  if (!show) return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} cls="ctrd"><div class="mid1"><h1>Schaut auf den Fernseher.</h1></div></Frame>;
+  return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} dock={G.isHost && done && <div class="dk in"><div class="dkr"><Btn kind="glass" onClick={() => { sfxUnlock(); mu.unlockAudio(); g.extend(MORE); }}>Noch {MORE} Runden</Btn><Btn onClick={g.backToLobby}>Neues Spiel</Btn></div></div>}>
     <section class="card fin">{win.length > 0 && <><span class="toks">{win.slice(0, 3).map(x => <Token key={x.id} p={x.p} cls="xl pop-in" />)}</span><h1>{win.some(x => x.id === pid) && win.length === 1 ? 'Du gewinnst!' : `${liste(win.map(x => x.p.name))} ${win.length > 1 ? 'gewinnen' : 'gewinnt'}!`}</h1><p>{punkte(win[0].p.score)}{mine && mine.place > 1 ? `. Du bist auf Platz ${mine.place}.` : ''}</p></>}</section>
     <section class="card board"><ol>{pls.map(x => <li key={x.id} class={x.id === pid ? 'me' : ''}><b>{x.place}</b><Token p={x.p} /><span><strong>{x.id === pid ? 'Du' : x.p.name}</strong></span><i>{fp(x.p.score)}</i></li>)}</ol></section>
     {aw.length > 0 && <section class="card"><h2>Auszeichnungen</h2><ul class="aw">{aw.slice(0, 4).map(a => <li key={a.k}><span class="toks">{a.who.map(z => <Token key={z.id} p={z.p} />)}</span><span><strong>{a.name}</strong><small>{liste(a.who.map(z => z.p.name))}: {a.txt}</small></span></li>)}</ul></section>}

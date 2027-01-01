@@ -4,7 +4,7 @@ import { fp, punkte, plus, liste, clamp, calm, setMotion, PATH } from './util.js
 import { BYID, shortTitle, tinyTitle, shortArtist, fullArtist } from './songs.js';
 import { decOf } from './decades.js';
 import { Device } from './devices.jsx';
-import { Backdrop, Count, Fit, Icon, Logo, Qr, Sleeve, Timer, Token, Toks, Year, usePast, useReel, worldVars } from './ui.jsx';
+import { Backdrop, Count, Fit, Icon, Logo, Qr, Sleeve, Timer, Token, Toks, Year, useAfter, usePast, useReel, worldVars } from './ui.jsx';
 import * as ru from './rounds.js';
 import * as g from './game.js';
 import { G, S, Q } from './game.js';
@@ -153,7 +153,7 @@ function FinShow({ sp, an, rs }) {
   useEffect(() => { if (end) play.whoosh(); }, [end]);
   const m = grid(n, 450, 860, 60), now = base.slice().sort((a, b) => (b.p.score || 0) - (a.p.score || 0) || a.p.joined - b.p.joined), pl = g.places(now.map(x => [x.id, x.p])), po = g.places(base.map(x => [x.id, { ...x.p, score: x.o }])), s = BYID[sp.song];
   return <><section class="fso"><Sleeve n="" st="r" cv={g.cover(sp.song)} /><div><Fit max={46} min={26} wide={110} lines={1} tag="h1">{shortTitle(s.t)}</Fit><p class="sub">{fullArtist(s.a)}, {s.y}</p></div></section>
-    <div class={'sts fis' + (m.two ? ' two' : '')} style={{ width: m.full + 'px', '--rh': m.rh + 'px' }}>{base.map((x, i) => { const open = k >= n - i, r = rs[x.id] || { p: 0 }, st = stake[x.id] ? +stake[x.id].d || 0 : 0; return <Row key={x.id} place={end ? pl.find(z => z.id === x.id).place : po[i].place} p={x.p} k={end ? now.indexOf(x) : i} m={m} lead={end && now[0] === x} cls={open ? r.ok ? 'good' : 'bad' : 'hide'}><small>{open ? an[x.id] ? title(sp.opts[an[x.id].v]) : 'keine Antwort' : ''}</small><em class={open ? 'on' : ''}>{r.ok ? st ? plus(st) : 'richtig' : st && x.o ? plus(-Math.min(st, x.o)) : 'falsch'}</em><i>{fp(open ? x.p.score : x.o)}</i></Row>; })}</div></>;
+    <div class={'sts fis' + (m.two ? ' two' : '')} style={{ width: m.full + 'px', '--rh': m.rh + 'px' }}>{base.map((x, i) => { const open = k >= n - i, r = rs[x.id] || { p: 0 }, st = stake[x.id] ? +stake[x.id].d || 0 : 0; return <Row key={x.id} place={end ? pl.find(z => z.id === x.id).place : po[i].place} p={x.p} k={end ? now.indexOf(x) : i} m={m} lead={end && now[0] === x} cls={open ? r.ok ? 'good' : 'bad' : 'hide'}><small>{open ? an[x.id] ? title(sp.opts[an[x.id].v]) : 'keine Antwort' : ''}</small><em class={open ? 'on' : ''}>{r.ok ? st ? plus(st) : 'richtig' : st && x.o ? plus(-Math.min(st, x.o)) : 'falsch'}</em><i>{fp(open ? x.p.score : x.o)}</i></Row>; })}</div>{end && <Next cls="nxt">startet gleich die Siegerehrung.</Next>}</>;
 }
 
 /* ---------- Zwischenstand: erst alter Stand, dann Zuwachs, dann neue Reihenfolge ---------- */
@@ -167,7 +167,6 @@ function Table({ q }) {
 }
 
 /* ---------- Siegerehrung ---------- */
-const useAfter = (ms, still) => { const [on, set] = useState(still); useEffect(() => { if (still) return; const t = setTimeout(() => set(true), ms); return () => clearTimeout(t); }, []); return on; };
 function TvFinal({ still }) {
   const pls = g.places(), aw = g.awards(), a = useAfter(700, still), b = useAfter(2300, still), c = useAfter(4300, still), d = useAfter(6400, still), [k, setK] = useState(0);
   useEffect(() => { if (still) return; play.whoosh(); const t = [setTimeout(() => play.lock(0), 900), setTimeout(() => play.lock(1), 2500), setTimeout(() => play.roll(1.5), 2900), setTimeout(() => { play.fanfare(); fx.sides(110); fx.fireworks(14000, true); }, 4600)]; return () => t.forEach(clearTimeout); }, []);
@@ -201,7 +200,7 @@ export function Tv() {
   return <div class={'tv s-' + st + (mid ? ' ph-' + s.ph + ' k-' + q.g : '') + (intro ? ' s-intro' : '') } style={worldVars(decOf(y))} onClick={wake}>
     <Backdrop y={y} x={intro ? '50%' : '22%'} top={intro ? '34%' : '58%'} quick={intro} />
     <div class="st" ref={box}>
-      {!mid ? st === 'final' ? <><header class="tt"><Logo size={38} /><span class="ttr">{!act && <Act />}</span></header><TvFinal still={G.first} key="fin" /></> : st === 'lobby' ? <TvLobby y={y} act={act} /> : null : <>
+      {!mid ? st === 'final' ? <><header class="tt"><Logo size={38} /><span class="ttr">{!act && <Act />}</span></header><TvFinal still={G.first || g.elapsed() > 9000} key="fin" /></> : st === 'lobby' ? <TvLobby y={y} act={act} /> : null : <>
         {!intro && s.ph !== 'gold' && <Top act={act} />}
         {intro ? <Intro q={q} key={key + q.g} /> : s.ph === 'gold' ? <Gold q={q} /> : s.ph === 'table' ? <Table q={q} key={key + 't'} /> : <Scene q={q} key={key + s.k + (s.ph === 'show' ? 's' : 'a')} />}
         {(s.ph === 'ask' || s.ph === 'load') && <Timer cls="tmb" onSec={n => play.sec(n === 1)} />}

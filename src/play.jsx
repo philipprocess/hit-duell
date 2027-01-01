@@ -1,8 +1,8 @@
 /* Handy-Ansichten einer Runde: Jahr ziehen, antworten und einloggen, auflösen, Zwischenstand */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { clamp, fmt, fp, punkte, plus, calm } from './util.js';
+import { clamp, fmt, fp, punkte, punkten, plus, calm } from './util.js';
 import { BYID, shortTitle, tinyTitle, shortArtist, fullArtist } from './songs.js';
-import { Count, Fit, Icon, Sleeve, Timer, Token, Toks, Year, useReel, usePast } from './ui.jsx';
+import { Count, Fit, Icon, Sleeve, Timer, Token, Toks, Year, useGuard, useReel, usePast } from './ui.jsx';
 import * as ru from './rounds.js';
 import * as g from './game.js';
 import { pid, S, Q, G } from './game.js';
@@ -29,9 +29,10 @@ export function Round() {
 /* Leiste des Admins: immer an derselben Stelle, immer genau eine Sache zu tun */
 function Dock() {
   const s = S(), q = Q(), sp = g.step(), card = usePast(s.ph === 'intro' ? ru.CARD_AT : 0), ask = s.ph === 'ask' || s.ph === 'load', all = ask ? g.expected(sp).filter(g.on) : [], miss = ask ? g.missing() : [];
-  const main = s.pz ? ['Weiterspielen', g.pause] : s.ph === 'table' ? [s.n + 2 >= s.N ? 'Zum Finale' : g.halftime() ? 'Zweite Hälfte starten' : 'Nächstes Jahr ziehen', g.skip] : s.ph === 'show' ? [q.g === 'finale' ? 'Zur Siegerehrung' : 'Weiter', g.skip] : s.ph === 'intro' || s.ph === 'gold' ? ['Los geht’s', g.skip, !card] : null;
+  const hier = g.where(), tap = useGuard(hier + !!s.pz), go = tap(() => g.skip(hier));
+  const main = s.pz ? ['Weiterspielen', tap(g.resume)] : s.ph === 'table' ? [s.n + 2 >= s.N ? 'Zum Finale' : g.halftime() ? 'Zweite Hälfte starten' : 'Nächstes Jahr ziehen', go] : s.ph === 'show' ? [q.g === 'finale' ? 'Zur Siegerehrung' : 'Weiter', go] : s.ph === 'intro' || s.ph === 'gold' ? ['Los geht’s', go, !card] : null;
   return <div class="dk">{main ? <Btn disabled={main[2]} onClick={main[1]}>{main[0]}</Btn>
-    : <div class="dkm">{s.ph === 'load' ? <p>Musik startet …</p> : miss.length ? <p>Fehlen noch <Toks ids={miss} max={5} /></p> : <p>{all.length ? 'Alle sind fertig.' : 'Läuft …'}</p>}<button type="button" class="lnk" onClick={g.skip}>{all.length ? 'Jetzt auflösen' : 'Überspringen'}</button></div>}</div>;
+    : <div class="dkm">{s.ph === 'load' ? <p>Musik startet …</p> : miss.length ? <p>Fehlen noch <Toks ids={miss} max={5} /></p> : <p>{all.length ? 'Alle sind fertig.' : 'Läuft …'}</p>}<button type="button" class="lnk" onClick={go}>{!all.length ? 'Überspringen' : sp.show ? 'Jetzt auflösen' : 'Nicht warten'}</button></div>}</div>;
 }
 /* Worauf gerade alle warten, solange der Admin weitertippt */
 const Next = ({ children }) => !G.isHost && !S().T && !S().pz ? <p class="next">{g.hostName()} {children}</p> : null;
@@ -166,7 +167,7 @@ const AskVote = ({ q, sp, a, can }) => pid === q.a ? <div class="mid1"><Token p=
   : <><Title sub="Wer mit der Mehrheit stimmt, bekommt 50 Punkte.">Wie war {g.P(q.a).name}?</Title><div class="two">{[[1, '🔥', 'Stark'], [0, '🙉', 'Naja']].map(([v, e, t]) => <button type="button" key={v} class={'bt' + (a ? a.v === v ? ' on' : ' off' : '')} disabled={!can} onClick={() => g.answer(v)}><em>{e}</em><span>{t}</span></button>)}</div><Waiting done={!!a} sp={sp} /></>;
 function AskStake({ sp, a, can }) {
   const sc = (g.me() && g.me().score) || 0, val = pc => pc === 100 ? Math.max(sc, 100) : Math.round(sc * pc / 100 / 5) * 5, pl = g.places().find(x => x.id === pid);
-  return <><Title sub={g.me() ? `Platz ${pl ? pl.place : '?'} mit ${punkte(sc)}` : ''}>Wie viel setzt du?</Title>
+  return <><Title sub={g.me() ? `Platz ${pl ? pl.place : '?'} mit ${punkten(sc)}` : ''}>Wie viel setzt du?</Title>
     {g.me() && <div class="stk">{[[0, 'Nichts'], [25, 'Ein Viertel'], [50, 'Die Hälfte'], [100, sc < 100 ? 'Hundert Punkte' : 'Alles']].filter(([pc]) => !pc || val(pc)).map(([pc, t]) => <button type="button" key={pc} class={'bt' + (a ? a.v === pc ? ' on' : ' off' : '')} disabled={!can} onClick={() => g.answer(pc)}><span>{t}</span><b>{pc ? '± ' + fp(val(pc)) : '0'}</b></button>)}</div>}
     <p class="tip">Richtig geraten: Einsatz dazu. Falsch: Einsatz weg.</p><Waiting done={!!a} sp={sp} /></>;
 }
@@ -190,8 +191,8 @@ function ShowPick({ sp, rs, an }) {
   return <>{rs[pid] && <Verdict r={rs[pid]} good="Richtig!" bad="Daneben." none="Zu spät." />}<SongCard id={sp.song} year /><Who txt={id => an[id] ? title(sp.opts[an[id].v]) : 'keine Antwort'} pts={got(rs)} /></>;
 }
 function ShowText({ sp, rs, an }) {
-  const say = id => { const d = String((rs[id] || {}).d || '00'), v = an[id] && an[id].v, own = v && [v.t, v.a].filter(Boolean).join(', '); return d === '11' ? 'Titel und Interpret' : d === '10' ? 'nur den Titel' : d === '01' ? 'nur den Interpreten' : own ? `„${own}“` : 'keine Antwort'; }; useVerdictSound();
-  return <>{rs[pid] && <Verdict r={rs[pid]} good={rs[pid].p === 100 ? 'Beides richtig!' : String(rs[pid].d)[0] === '1' ? 'Titel stimmt.' : 'Interpret stimmt.'} bad="Nichts davon." none="Keine Antwort." />}<SongCard id={sp.song} year /><Who txt={say} pts={got(rs)} /></>;
+  const say = id => { const d = String((rs[id] || {}).d || '00'), v = an[id] && an[id].v, own = v && [v.t, v.a].filter(Boolean).join(', '); return d === '11' ? 'Titel und Interpret' : d === '10' ? 'nur den Titel' : d === '01' ? 'nur den Interpreten' : own ? `„${own}“` : v ? 'keine Ahnung' : 'keine Antwort'; }, my = an[pid] && an[pid].v; useVerdictSound();
+  return <>{rs[pid] && <Verdict r={my && (my.t || my.a) ? rs[pid] : null} good={rs[pid].p === 100 ? 'Beides richtig!' : String(rs[pid].d)[0] === '1' ? 'Titel stimmt.' : 'Interpret stimmt.'} bad="Nichts davon." none="Keine Antwort." />}<SongCard id={sp.song} year /><Who txt={say} pts={got(rs)} /></>;
 }
 const off = d => d === 0 ? 'genau' : d === 1 ? 'ein Jahr daneben' : `${d} Jahre daneben`;
 function ShowYear({ sp, rs, an }) {
@@ -222,16 +223,16 @@ function ShowVote({ q, rs, an }) {
   return <><div class="mid1"><Token p={g.P(q.a)} cls="xl pop-in" /><h1>{r.p >= 180 ? 'Die Bühne gehört ' : 'Mut wird belohnt: '}{q.a === pid ? 'dir' : g.P(q.a).name}{r.p >= 180 ? '!' : '.'}</h1><p class="lead">{fp(r.p)} Punkte für den Auftritt</p></div><Who ids={g.env().ids.filter(id => id !== q.a)} txt={id => an[id] ? an[id].v ? 'stimmt für Stark' : 'stimmt für Naja' : 'keine Stimme'} pts={got(rs)} /></>;
 }
 function ShowFin({ sp, rs, an, tv }) {
-  const ps = g.env().ids, all = usePast(ru.FIN_AT + 300 + (tv ? ru.finStep(ps.length) * ps.length : 0)), r = rs[pid], ok = r && r.ok, st = stakeOf(pid); useVerdictSound();
-  return <><SongCard id={sp.song} year />{!all ? <Title>{tv ? 'Schaut auf den Fernseher.' : 'Wer hat es gewusst?'}</Title> : <>{r && <Verdict r={{ p: ok ? Math.max(1, st) : 0, d: '' }} good={st ? `${punkte(st)} gewonnen!` : 'Richtig, aber nichts gesetzt.'} bad={st ? `${punkte(st)} verloren.` : 'Falsch, aber nichts gesetzt.'} />}
-    <Who txt={id => an[id] ? title(sp.opts[an[id].v]) : 'keine Antwort'} pts={got(rs)} end={id => fp(g.P(id).score)} /></>}</>;
+  const ps = g.env().ids, all = usePast(ru.finMs(ps.length, tv)), r = rs[pid], ok = r && r.ok, st = stakeOf(pid); useVerdictSound();
+  return <>{!all ? <Title>{tv ? 'Schaut auf den Fernseher.' : 'Wer hat es gewusst?'}</Title> : r && <Verdict r={{ p: ok ? Math.max(1, st) : 0, d: '' }} good={st ? `${punkte(st)} gewonnen!` : 'Richtig, aber nichts gesetzt.'} bad={st ? `${punkte(st)} verloren.` : an[pid] ? 'Falsch, aber nichts gesetzt.' : 'Keine Antwort.'} />}
+    <SongCard id={sp.song} year />{all && <><Who txt={id => an[id] ? title(sp.opts[an[id].v]) : 'keine Antwort'} pts={got(rs)} end={id => fp(g.P(id).score)} /><Next>startet gleich die Siegerehrung.</Next></>}</>;
 }
 
 /* ---------- Zwischenstand: wer hat was geholt ---------- */
 /* Die Runde einer Person in wenigen Worten */
 export function recap(q, id, n = g.N()) {
   const rs = g.allRes(n), ks = Object.keys(rs).filter(k => rs[k]).map(Number), r = k => rs[k] && rs[k][id], hits = f => ks.filter(k => r(k) && f(r(k))).length;
-  if (q.g === 'hit') { const x = r(0); return !x ? '' : x.ok ? 'alle vier richtig' : `${String(x.d).split('2').length - 1} von 4 richtig`; }
+  if (q.g === 'hit') { const x = r(0), z = c => String(x.d).split(c).length - 1; if (!x) return ''; const ja = z('2'), fast = z('1'); return x.ok ? 'alle vier richtig' : !fast ? `${ja} von 4 richtig` : ja ? `${ja} richtig, ${fast} fast` : `${fast} fast richtig`; }
   if (q.g === 'jahr') { const d = ks.map(k => r(k) ? +r(k).d : 99).filter(x => x < 99), m = d.length ? Math.round(d.reduce((a, b) => a + b, 0) / d.length) : 0; return !d.length ? 'kein Tipp' : d.every(x => !x) ? 'immer genau' : m < 1 ? 'fast immer genau' : m === 1 ? 'Ø 1 Jahr daneben' : `Ø ${m} Jahre daneben`; }
   if (q.g === 'duell') {
     if (id === q.a || id === q.b) { const w = ru.duelWins(q, rs)[id]; return w > 1 ? 'Duell gewonnen' : w ? 'ein Song geholt' : 'kein Song geholt'; }

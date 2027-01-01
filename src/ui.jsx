@@ -100,6 +100,10 @@ export function usePast(ms) {
   useEffect(() => { if (left <= 0 || s.pz) return; const t = setTimeout(() => f(x => x + 1), left + 12); return () => clearTimeout(t); }, [s.n, s.ph, s.k, s.t0, s.pz, ms]);
   return left <= 0;
 }
+/* Wechselt die Ansicht genau unter dem Finger, soll der Tipp nicht gleich das Nächste auslösen: kurz nach jedem Wechsel zählt er nicht */
+export function useGuard(k, ms = 600) { const r = useRef({}); if (r.current.k !== k) r.current = { k, t: performance.now() }; return f => () => { if (performance.now() - r.current.t >= ms) f(); }; }
+/* true, sobald diese Ansicht ms alt ist, mit still sofort */
+export const useAfter = (ms, still) => { const [on, set] = useState(!!still); useEffect(() => { if (still) return; const t = setTimeout(() => set(true), ms); return () => clearTimeout(t); }, []); return on; };
 /* Zeitleiste der laufenden Frage. Läuft ohne CSS-Animation, damit sie auch bei reduzierter Bewegung stimmt.
    Im gemütlichen Tempo erscheint sie erst in den letzten zehn Sekunden. */
 const LATE = 10000;

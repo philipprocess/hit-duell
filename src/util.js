@@ -9,6 +9,7 @@ export const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b 
 export const fmt = m => m >= 1000 ? (m / 1000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Mrd.' : Math.round(m).toLocaleString('de-DE') + ' Mio.';
 export const fp = n => Math.round(n || 0).toLocaleString('de-DE');
 export const punkte = n => fp(n) + (Math.round(n || 0) === 1 ? ' Punkt' : ' Punkte');
+export const punkten = n => fp(n) + (Math.round(n || 0) === 1 ? ' Punkt' : ' Punkten');
 export const plus = n => (n < 0 ? '−' : '+') + fp(Math.abs(n));
 export const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const sleep = ms => new Promise(r => setTimeout(r, ms));

@@ -240,14 +240,14 @@ async function tick() {
     else if (s.ph === 'gold') { if (due) await goStep(ru.firstStep(q, env())); }
     else if (s.ph === 'load') await loading(s, t);
     else if (s.ph === 'ask') await asking(s, q, t);
-    else if (s.ph === 'show') { if (due) await after(); }
+    else if (s.ph === 'show') { if (due) await after(); else if (!s.T) await interlude(s, t); }
     else if (s.ph === 'table') { if (due) await startRound(N() + 1, s.N); else if (!s.T) await interlude(s, t); }
   } catch (e) { console.error(e); } finally { E.busy = false; }
 }
 setInterval(tick, 120);
 const intro = () => Q().gold ? phase('gold', ru.goldMs(cfg().slow)) : goStep(ru.firstStep(Q(), env()));
 
-/* Wartet der Zwischenstand auf den Admin, läuft derselbe Song nicht endlos im Kreis: Danach kommen andere, die schon dran waren */
+/* Wartet der Zwischenstand oder das Finale auf den Admin, läuft derselbe Song nicht endlos im Kreis: Danach kommen andere, die schon dran waren */
 const passed = [];
 async function interlude(s, t) {
   const c = s.snd || {}, long = c.id && BYID[c.id].am ? 59000 : 29500; if (t - (c.at || 0) < long) return;
@@ -289,11 +289,12 @@ async function resolve() {
   if (!sp.show) { await upd(patch); return after(); }
   /* Zur Auflösung springt die Musik an die zweite Stelle des Songs, wenn es eine gibt */
   const top = sp.kind === 'rank' ? q.s[ru.orderOf(q.s)[0]] : sp.cut || (['ask', 'text', 'year'].includes(sp.kind) && BYID[sp.song].am) ? sp.song : '';
-  await phase('show', sp.show, { ...patch, ...(top ? sound(top, { st: 'play', rf: 1 }) : {}) });
+  /* Im gemütlichen Tempo bleibt das Ergebnis des Finales stehen, bis der Admin zur Siegerehrung ruft */
+  await phase('show', sp.fin && e.slow ? 0 : sp.show, { ...patch, ...(top ? sound(top, { st: 'play', rf: 1 }) : {}) });
 }
 async function after() {
   const k = S().k || 0, nx = ru.nextStep(Q(), k, allRes()); if (nx >= 0) return goStep(nx);
-  if (Q().g === 'finale') { await upd({ 'meta/status': 'final', 'g/ph': 'end' }); return; }
+  if (Q().g === 'finale') { await upd({ 'meta/status': 'final', 'g/ph': 'end', 'g/t0': now() }); return; }
   return finishRound();
 }
 async function finishRound() {
@@ -307,15 +308,18 @@ async function finishRound() {
 
 /* ---------- Eingriffe des Admins ---------- */
 const act = f => async (...a) => { for (let i = 0; E.busy && i < 40; i++) await new Promise(r => setTimeout(r, 25)); if (!G.room) return; E.busy = true; try { await f(...a); } catch (e) { toast('Das hat nicht geklappt: ' + e.message); } finally { E.busy = false; } };
-/* „Weiter“: je nach Phase der nächste sinnvolle Schritt */
-export const skip = act(async () => { const s = S(); if (s.pz) await unpause(); if (s.ph === 'intro') await intro(); else if (s.ph === 'gold') await goStep(ru.firstStep(Q(), env())); else if (s.ph === 'ask' || s.ph === 'load') await resolve(); else if (s.ph === 'show') await after(); else if (s.ph === 'table') await startRound(N() + 1, s.N); });
+/* Wo das Spiel gerade steht. Laden und Antworten gelten als dieselbe Stelle. */
+export const where = () => { const s = S(); return [s.n || 0, s.ph === 'load' ? 'ask' : s.ph, s.k || 0].join(); };
+/* „Weiter“: je nach Phase der nächste sinnvolle Schritt. Mit „von“ nur, wenn das Spiel noch dort steht: So überspringt ein doppelter Tipp nichts. */
+export const skip = act(async von => { if (von && von !== where()) return; const s = S(); if (s.pz) await unpause(); if (s.ph === 'intro') await intro(); else if (s.ph === 'gold') await goStep(ru.firstStep(Q(), env())); else if (s.ph === 'ask' || s.ph === 'load') await resolve(); else if (s.ph === 'show') await after(); else if (s.ph === 'table') await startRound(N() + 1, s.N); });
 const unpause = () => { const s = S(); return upd({ 'g/pz': null, 'g/t0': s.t0 + (now() - s.pz) }); };
 export const pause = act(() => S().pz ? unpause() : upd({ 'g/pz': now() }));
+export const resume = act(() => S().pz ? unpause() : null);
 export const retrySound = act(async () => { M.help = ''; G.tap = false; E.bad = 0; E.fails = 0; change(); const s = S(); if (s.pz) await unpause(); if (s.ph === 'load') await phase('load', 0, { 'g/sr': null, ...sound(s.snd.id, { st: 'play', ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); });
 /* Früher aufhören: Die nächste Runde wird das Finale */
 export const finaleNext = act(async () => { if (N() + 2 < S().N) await upd({ 'g/N': N() + 2 }); });
 /* Spiel beenden: zur Siegerehrung, oder zurück in die Lobby, wenn noch niemand Punkte hat */
-export const finishNow = act(() => ranked().some(([, x]) => x.score > 0) ? upd({ 'meta/status': 'final', 'g/ph': 'end', 'g/pz': null, ...sound('', { st: 'stop' }) }) : toLobby());
+export const finishNow = act(() => ranked().some(([, x]) => x.score > 0) ? upd({ 'meta/status': 'final', 'g/ph': 'end', 'g/t0': now(), 'g/pz': null, ...sound('', { st: 'stop' }) }) : toLobby());
 export const extend = act(async m => { const n = hist().length; await upd({ 'meta/status': 'play', jk: null }); await startRound(n, n + m); });
 const toLobby = () => upd({ 'meta/status': 'lobby', h: null, an: null, rs: null, sm: null, jk: null, lk: null, g: null });
 export const backToLobby = act(toLobby);
