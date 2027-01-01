@@ -26,12 +26,14 @@ Der Maßstab ist Mario Party: 12, 24 oder 36 Runden, gemütlich etwa 30, 60 oder
 
 | | Gemütlich (voreingestellt) | Zügig |
 | --- | --- | --- |
-| Nächstes Jahr, Runde starten | der Admin tippt | läuft von allein |
+| Nächstes Jahr, Runde starten, Siegerehrung | der Admin tippt | läuft von allein |
 | Zeit für eine Antwort (Blitzraten) | 45 Sekunden, Uhr erst am Schluss sichtbar | 20 Sekunden |
 | Song vor der Auflösung | mindestens 10 Sekunden | bis alle fertig sind |
 | Auflösung mit Musik | 24 Sekunden, oder der Admin tippt weiter | 12 Sekunden |
 
 Alle Zeiten stehen in `src/rounds.js` in `stepOf`. Im Zwischenstand läuft Musik aus den Songs, die schon dran waren.
+
+Wechselt die Ansicht, zählt ein Tipp auf den großen Knopf erst nach 0,6 Sekunden (`useGuard` in `src/ui.jsx`). So überspringt ein später oder doppelter Tipp nichts.
 
 ### Welches Jahr kommt als Nächstes?
 
