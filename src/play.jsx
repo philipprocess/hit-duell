@@ -203,7 +203,7 @@ function ShowRank({ q, rs, an, tv }) {
   const ord = ru.orderOf(q.s), past = usePast(RACE_MS), still = past || calm(), r = rs[pid], mine = an[pid] ? String(an[pid].v).split(',').map(Number) : [], max = BYID[q.s[ord[0]]].p, T = n => RACE.lead + RACE.seg.slice(0, n + 1).reduce((a, b) => a + b, 0) + RACE.hold.slice(0, n).reduce((a, b) => a + b, 0);
   useEffect(() => { if (!g.iSound() || still) return; const e = g.elapsed(), t = [0, 1, 2, 3].map(i => setTimeout(() => i < 3 ? play.lock(i) : play.fanfare(), Math.max(0, T(i) - e))); t.push(setTimeout(() => play.roll(1.6), Math.max(0, T(3) - 1700 - e))); return () => t.forEach(clearTimeout); }, []);
   const shown = [0, 1, 2, 3].map(i => usePast(still ? 0 : T(3 - i)));
-  return <>{still && r ? <Verdict r={r} good={r.ok ? 'Alle vier richtig!' : 'Nicht schlecht.'} bad="Leider nichts." none="Keine Reihenfolge." /> : <Title>{tv ? 'Schaut auf den Fernseher.' : 'Und der größte Hit ist …'}</Title>}
+  return <>{still && r ? <Verdict r={r} good={r.ok ? 'Alle vier richtig!' : 'Nicht schlecht.'} bad="Leider nichts." none="Keine Antwort." /> : <Title>{tv ? 'Schaut auf den Fernseher.' : 'Und der größte Hit ist …'}</Title>}
     <section class="card chart"><ol>{ord.map((x, pl) => { const id = q.s[x], on = shown[pl] || still, c = r && mine.length ? +String(r.d)[pl] : -1, w = g.env().ids.filter(z => rs[z] && String(rs[z].d)[pl] === '2'); return <li key={id} class={on ? 'on' : ''}><b>{pl + 1}</b>{on ? <><Sleeve n="" st="r" cv={g.cover(id)} /><span><strong>{title(id)}</strong><span class="sbr"><i class="sb"><i style={{ width: BYID[id].p / max * 100 + '%' }} /></i><em>{fmt(BYID[id].p)}</em></span>{still && <Toks ids={w} max={9} />}</span>{still && c >= 0 && <span class={'mk ' + (c === 2 ? 'yes' : c === 1 ? 'alm' : 'no')}>{c === 2 ? <Icon n="check" /> : c === 1 ? <em>fast</em> : <Icon n="cross" />}</span>}</> : <span class="blank" />}</li>; })}</ol></section>
   </>;
 }
@@ -232,7 +232,7 @@ function ShowFin({ sp, rs, an, tv }) {
 /* Die Runde einer Person in wenigen Worten */
 export function recap(q, id, n = g.N()) {
   const rs = g.allRes(n), ks = Object.keys(rs).filter(k => rs[k]).map(Number), r = k => rs[k] && rs[k][id], hits = f => ks.filter(k => r(k) && f(r(k))).length;
-  if (q.g === 'hit') { const x = r(0), z = c => String(x.d).split(c).length - 1; if (!x) return ''; const ja = z('2'), fast = z('1'); return x.ok ? 'alle vier richtig' : !fast ? `${ja} von 4 richtig` : ja ? `${ja} richtig, ${fast} fast` : `${fast} fast richtig`; }
+  if (q.g === 'hit') { const x = r(0), z = c => String(x.d).split(c).length - 1; if (!x) return ''; if (x.d === 'x') return 'keine Antwort'; const ja = z('2'), fast = z('1'); return x.ok ? 'alle vier richtig' : !fast ? `${ja} von 4 richtig` : ja ? `${ja} richtig, ${fast} fast` : `${fast} fast richtig`; }
   if (q.g === 'jahr') { const d = ks.map(k => r(k) ? +r(k).d : 99).filter(x => x < 99), m = d.length ? Math.round(d.reduce((a, b) => a + b, 0) / d.length) : 0; return !d.length ? 'kein Tipp' : d.every(x => !x) ? 'immer genau' : m < 1 ? 'fast immer genau' : m === 1 ? 'Ø 1 Jahr daneben' : `Ø ${m} Jahre daneben`; }
   if (q.g === 'duell') {
     if (id === q.a || id === q.b) { const w = ru.duelWins(q, rs)[id]; return w > 1 ? 'Duell gewonnen' : w ? 'ein Song geholt' : 'kein Song geholt'; }
