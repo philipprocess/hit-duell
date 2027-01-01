@@ -4,7 +4,7 @@ Musik-Partyspiel im Browser und als App: Ein Jahr wird gezogen, dazu kommt ein M
 
 **Spielen:** https://philipprocess.github.io/hit-duell/
 
-**Als App:** Auf der Startseite auf „Installieren“ tippen. Auf dem iPhone geht es in Safari über Teilen, „Zum Home-Bildschirm“.
+**Als App:** Auf der Startseite unten auf „Als App“ tippen. Auf dem iPhone geht es in Safari über Teilen, „Zum Home-Bildschirm“.
 
 ## Minispiele
 
@@ -12,13 +12,26 @@ Musik-Partyspiel im Browser und als App: Ein Jahr wird gezogen, dazu kommt ein M
 | --- | --- |
 | Hitparade | vier Songs nach Spotify-Streams sortieren |
 | Blitzraten | drei Songs erkennen, schnell sein lohnt sich (Kenner schreiben Titel und Interpret) |
-| Zeitreise | das Jahr eines Songs schätzen |
+| Zeitreise | das Jahr von drei Songs schätzen |
 | Mehr oder weniger | hat der nächste Song mehr Streams? Serien zählen mehr |
 | Duell | zwei gegeneinander, alle anderen wetten |
 | Mikro frei | die Musik stoppt, einer singt weiter, die anderen stimmen ab |
 | Finale | Punkte auf einen letzten, sehr kurzen Ausschnitt setzen |
 
-Jedes Minispiel bringt höchstens 300 Punkte. Der Joker verdoppelt eine Runde für eine Person, ein goldenes Jahr verdoppelt sie für alle.
+Jedes Minispiel bringt höchstens 300 Punkte. Der Joker verdoppelt eine Runde für eine Person (einer je Halbzeit), ein goldenes Jahr verdoppelt sie für alle.
+
+### Länge und Tempo
+
+Der Maßstab ist Mario Party: 12, 24 oder 36 Runden, gemütlich etwa 30, 60 oder 90 Minuten. Nach der Hälfte ist Pause, und jeder bekommt einen neuen Joker. Im Menü lässt sich das Finale jederzeit vorziehen.
+
+| | Gemütlich (voreingestellt) | Zügig |
+| --- | --- | --- |
+| Nächstes Jahr, Runde starten | der Admin tippt | läuft von allein |
+| Zeit für eine Antwort (Blitzraten) | 45 Sekunden, Uhr erst am Schluss sichtbar | 20 Sekunden |
+| Song vor der Auflösung | mindestens 10 Sekunden | bis alle fertig sind |
+| Auflösung mit Musik | 24 Sekunden, oder der Admin tippt weiter | 12 Sekunden |
+
+Alle Zeiten stehen in `src/rounds.js` in `stepOf`. Im Zwischenstand läuft Musik aus den Songs, die schon dran waren.
 
 ### Welches Jahr kommt als Nächstes?
 
