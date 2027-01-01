@@ -1,64 +1,96 @@
-/* Spielzustand und Ablauf. G ist der eine gemeinsame Zustand, change() zeichnet neu. */
-import { ls, params, LOCAL, rid, at, PATH } from './util.js';
+/* Spielzustand und Ablauf. G ist der eine gemeinsame Zustand, change() zeichnet neu.
+   Das Gerät des Admins ist der Taktgeber: Es schaltet die Phasen weiter und wertet aus, alle anderen zeigen nur an.
+   Phasen: intro → (gold) → je Schritt load → ask → show → table → nächste Runde */
+import { ls, params, LOCAL, rid, at, PATH, calm } from './util.js';
 import { store } from './store.js';
-import { BYID, N_SONGS, GUESS_PTS, buildPlan, orderIdx, judge } from './songs.js';
+import { BYID } from './songs.js';
+import * as ru from './rounds.js';
+import { M } from './mstate.js';
 
 let pid0 = ls.get('hd-pid'); if (!pid0) { pid0 = rid(12); ls.set('hd-pid', pid0); }
 if (/^[a-z0-9]{4,16}$/.test(params.get('pid') || '')) pid0 = params.get('pid');
 export const pid = pid0;
+const INST = rid(6); /* dieses Fenster */
 
-export const G = { ready: false, fatal: '', code: null, room: null, isHost: false, tv: false, view: 'home', link: true, toast: '', first: true };
+export const G = { ready: false, fatal: '', code: null, room: null, isHost: false, tv: false, view: 'home', link: true, toast: '', first: true, tap: false };
 let paint = () => {};
 export const onChange = f => { paint = f; };
 export const change = () => paint();
 let toastT = null;
 export function toast(msg, ms = 2800) { G.toast = msg; change(); clearTimeout(toastT); toastT = setTimeout(() => { G.toast = ''; change(); }, ms); }
+export const now = () => store ? store.serverNow() : Date.now();
+
+/* ---------- Einstellungen ---------- */
+export const CFG0 = { dec: [1980, 1990, 2000, 2010, 2020], lvl: 1, len: 7, slow: 0, off: [] };
+const clean = c => ({ ...CFG0, ...c, dec: Array.isArray(c && c.dec) && c.dec.length ? c.dec : CFG0.dec, off: Array.isArray(c && c.off) ? c.off : [] });
+const parse = s => { try { return clean(JSON.parse(s)); } catch (e) { return clean({}); } };
+let cfgS = null, cfgV = null;
+export const cfg = () => { const s = at(G.room, 'meta', 'cfg') || ''; if (s !== cfgS) { cfgS = s; cfgV = parse(s); } return cfgV; };
+export const savedCfg = () => parse(ls.get('hd-cfg') || '');
+export function setCfg(patch) { const c = clean({ ...cfg(), ...patch }), s = JSON.stringify(c); ls.set('hd-cfg', s); return setMeta({ cfg: s }); }
 
 /* ---------- Lesen ---------- */
 export const meta = () => G.room.meta;
-export const R = () => G.room.meta.round;
-export const Q = () => at(G.room, 'plan', R());
-export const songSt = i => at(G.room, 'songs', R(), i) || {};
-export const guessesFor = i => at(G.room, 'guesses', R(), i) || {};
-export const gresFor = i => at(G.room, 'gres', R(), i) || {};
-export const parseRank = s => s ? String(s).split(',').filter(x => x !== '').map(Number) : [];
-export const rankOfPlayer = (id, r = R()) => parseRank(at(G.room, 'ranks', r, id));
+export const S = () => (G.room && G.room.g) || {};
+export const N = () => S().n || 0;
+export const Q = (n = N()) => at(G.room, 'h', n);
+export const hist = () => { const h = (G.room && G.room.h) || {}; return Object.keys(h).map(Number).sort((a, b) => a - b).map(k => h[k]).filter(Boolean); };
 export const players = () => Object.entries((G.room && G.room.players) || {}).filter(([, p]) => p && p.name).sort((a, b) => (a[1].joined || 0) - (b[1].joined || 0));
 export const ranked = () => players().sort((a, b) => (b[1].score || 0) - (a[1].score || 0) || (a[1].joined || 0) - (b[1].joined || 0));
+export const P = id => at(G.room, 'players', id) || { name: '?', c: 0 };
 export const me = () => at(G.room, 'players', pid);
-export const allRevealed = () => !!Q() && Q().s.every((_, i) => songSt(i).rv);
-export const rankDone = id => rankOfPlayer(id).length === N_SONGS;
-export const allSorted = () => { const a = players(); return a.length > 0 && allRevealed() && a.every(([id]) => rankDone(id)); };
-export const hasGuess = (i, id) => { const g = guessesFor(i)[id]; return !!(g && (g.t || g.a)); };
-/* Welcher Song ist gerade dran: der zuletzt gestartete */
-export function currentSong() { let best = -1, t = 0; if (!Q()) return -1; Q().s.forEach((_, i) => { const l = songSt(i).last; if (l && l > t) { t = l; best = i; } }); return best; }
-export const nextSong = () => Q() ? Q().s.findIndex((_, i) => !songSt(i).p && !songSt(i).rv) : -1;
-export function guessPts(id, r = R()) { let g = 0; for (let i = 0; i < N_SONGS; i++) { const x = at(G.room, 'gres', r, i, id); if (x) g += GUESS_PTS * ((x.t || 0) + (x.a || 0)); } return g; }
-export const lastOf = p => p.last && p.last.r === R() ? p.last : null;
-export const gained = p => { const l = lastOf(p); return l ? l.hits + l.bonus + l.guess : 0; };
+export const env = () => { const c = cfg(), ids = players().map(([id]) => id); return { lvl: c.lvl, slow: !!c.slow, n: ids.length, ids }; };
+export const step = (k = S().k || 0) => Q() ? ru.stepOf(Q(), k, env()) : null;
+export const ans = (k = S().k || 0, n = N()) => at(G.room, 'an', n, k) || {};
+export const res = (k = S().k || 0, n = N()) => at(G.room, 'rs', n, k) || {};
+export const allRes = (n = N()) => at(G.room, 'rs', n) || {};
+export const sum = (n = N()) => at(G.room, 'sm', n) || {};
+export const cover = id => at(G.room, 'cv', id) || '';
+export const on = id => P(id).on !== false;
+/* Wer antworten soll, und wer davon noch fehlt (wer offline ist, hält niemanden auf) */
+export const expected = (sp = step()) => sp ? (sp.who || env().ids).filter(id => at(G.room, 'players', id, 'name')) : [];
+export const missing = () => { const a = ans(); return expected().filter(id => on(id) && !a[id]); };
+export const mineToDo = (sp = step()) => !!me() && !!sp && (!sp.who || sp.who.includes(pid));
+export const jokerOf = id => at(G.room, 'jk', id);
+export const jokerNow = id => jokerOf(id) === N();
+export const factor = (id, n = N()) => { const j = jokerOf(id) === n, q = Q(n) || {}; return j && q.gold ? 3 : j || q.gold ? 2 : 1; };
+export const elapsed = () => { const s = S(); return (s.pz || now()) - (s.t0 || 0); };
+/* Welche Farbwelt gilt: geheime Jahre bleiben bis zur Auflösung neutral */
+export function worldYear() {
+  const s = S(), q = Q(); if (!q) return 1985;
+  if (q.g === 'finale') return 1; if (s.ph === 'intro' && !calm() && elapsed() < ru.REEL_MS) { const o = Q(N() - 1); return N() > 0 && o ? (o.y || BYID[o.s[o.s.length - 1]].y) : 0; }
+  if (q.g !== 'jahr') return q.y; if (s.ph === 'show') return BYID[step().song].y; if (s.ph === 'table') return BYID[q.s[1]].y; return 0;
+}
 /* Plätze mit Gleichstand: 1, 1, 3 … */
-export function places(list = ranked()) { let place = 0, prev = null; return list.map(([id, p], i) => { if (p.score !== prev) { place = i + 1; prev = p.score; } return { id, p, place }; }); }
+export function places(list = ranked()) { let place = 0, prev = null; return list.map(([id, p], i) => { if ((p.score || 0) !== prev) { place = i + 1; prev = p.score || 0; } return { id, p, place }; }); }
 export const tvOn = () => Object.keys((G.room && G.room.tv) || {}).length > 0;
 export const tvSound = () => Object.values((G.room && G.room.tv) || {}).some(t => t && t.snd);
+/* Welches Gerät macht die Musik? Ohne freigeschalteten Fernseher immer das des Admins. */
+export const tvPlays = () => !!G.room && meta().out === 'tv' && tvSound();
+const tvBoss = () => Object.entries((G.room && G.room.tv) || {}).filter(([, t]) => t && t.snd).map(([id]) => id).sort()[0];
+export const iPlay = () => !!G.room && (G.tv ? tvPlays() && tvBoss() === G.tvId : G.isHost && meta().hi === INST && !tvPlays());
+/* Effekte kommen vom Fernseher, ohne Fernseher vom Gerät des Admins */
+export const iSound = () => !!G.room && (G.tv || (G.isHost && !tvSound()));
+export const soundReport = (k, s) => store.update(G.code, { 'g/sr': { k, s, w: G.tv ? 'tv' : 'host' } });
+export const saveCovers = o => { const p = {}; for (const id in o) if (!cover(id)) p['cv/' + id] = o[id]; if (Object.keys(p).length) store.update(G.code, p); };
 
 /* ---------- Auszeichnungen über das ganze Spiel ---------- */
 export function awards() {
   const ps = players(); if (ps.length < 2) return [];
-  const st = {}; ps.forEach(([id]) => { st[id] = { ear: 0, rank: 0, perfect: 0, title: 0, artist: 0 }; });
-  const plan = G.room.plan || [], lastR = R();
-  plan.forEach((q, r) => {
-    if (r > lastR || !q) return;
-    const ord = orderIdx(q);
-    ps.forEach(([id]) => {
-      for (let i = 0; i < N_SONGS; i++) { const x = at(G.room, 'gres', r, i, id); if (x) { st[id].title += x.t || 0; st[id].artist += x.a || 0; st[id].ear += (x.t || 0) + (x.a || 0); } }
-      const mr = rankOfPlayer(id, r), hits = ord.filter((x, k) => mr[k] === x).length; st[id].rank += hits; if (hits === N_SONGS) st[id].perfect++;
-    });
+  const st = {}; ps.forEach(([id]) => { st[id] = { ear: 0, rank: 0, year: 0, fast: 0, sing: 0, gold: 0, fire: 0 }; });
+  hist().forEach((q, n) => {
+    const rs = allRes(n), an = at(G.room, 'an', n) || {};
+    Object.keys(rs).forEach(k => { const sp = ru.stepOf(q, +k, env()); let top = null; Object.entries(rs[k] || {}).forEach(([id, x]) => { const z = st[id]; if (!z || !x) return;
+      if (sp.kind === 'ask' || sp.kind === 'duel') { if (x.ok) { z.ear++; const t = at(an, k, id, 't'); if (t != null && (!top || t < top.t)) top = { id, t }; } }
+      if (sp.kind === 'text') z.ear += x.p / 50; if (sp.kind === 'rank') z.rank += String(x.d).split('2').length - 1; if (sp.kind === 'more' && x.ok) z.rank++;
+      if (sp.kind === 'year') z.year += x.p; if (sp.kind === 'vote' && id === q.a) z.sing = Math.max(z.sing, x.p); }); if (top) st[top.id].fast++; });
+    const s = sum(n); Object.entries(s).forEach(([id, x]) => { if (st[id] && x) st[id].gold = Math.max(st[id].gold, x.t || 0); });
   });
   const best = k => { const top = Math.max(...ps.map(([id]) => st[id][k])); return top > 0 ? { top, who: ps.filter(([id]) => st[id][k] === top).map(([id, p]) => ({ id, p })) } : null; };
-  const out = [], add = (k, name, txt) => { const b = best(k); if (b && b.who.length <= 3) out.push({ k, name, who: b.who, txt: txt(b.top) }); };
-  add('ear', 'Goldenes Ohr', n => `${n}-mal Titel oder Interpret erkannt`);
-  add('rank', 'Chart-Profi', n => `${n} ${n === 1 ? 'Song' : 'Songs'} auf dem richtigen Platz`);
-  add('perfect', 'Perfekte Runde', n => n === 1 ? 'einmal alle vier richtig sortiert' : `${n}-mal alle vier richtig sortiert`);
+  const out = [], add = (k, name, txt) => { const b = best(k); if (b && b.who.length <= 2) out.push({ k, name, who: b.who, txt: txt(Math.round(b.top)) }); };
+  add('ear', 'Goldenes Ohr', n => `${n}-mal richtig gehört`); add('fast', 'Schnellster Finger', n => `${n}-mal als Erster richtig`);
+  add('rank', 'Chart-Profi', n => `${n}-mal die Streams richtig eingeschätzt`); add('year', 'Zeitreisender', n => `${n} Punkte mit Jahreszahlen`);
+  add('gold', 'Beste Runde', n => `${n} Punkte in einer einzigen Runde`); add('sing', 'Stimmwunder', () => 'Applaus fürs Weitersingen');
   return out;
 }
 
@@ -66,28 +98,36 @@ export function awards() {
 const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => CODE_CH[b % CODE_CH.length]).join('');
 export const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-const keep = () => (LOCAL ? '&local=1' : '') + (params.get('pid') ? '&pid=' + params.get('pid') : '') + (params.get('now') ? '&now=' + params.get('now') : '');
+const keep = () => (LOCAL ? '&local=1' : '') + (params.get('pid') ? '&pid=' + params.get('pid') : '') + (params.get('app') ? '&app=1' : '');
 export const joinUrl = () => location.origin + PATH + '?r=' + G.code + (LOCAL ? '&local=1' : '');
 export const tvUrl = () => location.origin + PATH + '?tv=1&r=' + G.code + (LOCAL ? '&local=1' : '');
+/* Derselbe Platz in einem anderen Browser: für den Umzug von der App nach Safari, falls dort der Ton hakt */
+export const moveUrl = () => location.origin + PATH + '?r=' + G.code + '&pid=' + pid;
 const setUrl = q => history.replaceState(null, '', location.pathname + (q ? '?' + q.replace(/^&/, '') : ''));
-
 function freeColor(ps) { const used = new Set(Object.values(ps || {}).map(p => p && p.c)); for (let i = 0; i < 12; i++) if (!used.has(i)) return i; return Math.floor(Math.random() * 12); }
 
-export async function createRoom({ name, av, rounds }) {
+export async function createRoom({ name, av }) {
   let c; for (let i = 0; i < 8; i++) { c = newCode(); if (!(await store.exists(c))) break; }
-  const data = { meta: { host: pid, status: 'lobby', rounds: rounds || 10, round: 0, bonus: 2, created: Date.now(), v: 4 }, players: {} };
-  if (name) data.players[pid] = { name, av: av || '', c: 0, score: 0, on: true, joined: Date.now() };
+  const data = { meta: { host: pid, hi: INST, status: 'lobby', created: Date.now(), v: 5, out: 'host', cfg: JSON.stringify(savedCfg()) }, players: {} };
+  if (name) data.players[pid] = { name, av: av || '', c: 0, score: 0, on: true, joined: Date.now(), fav: +ls.get('hd-fav') || null };
   await store.create(c, data); enter(c);
 }
 export async function joinRoom(c, name, av) {
   const room = await store.get(c); if (!room || !room.meta) throw new Error('Diesen Raum gibt es nicht. Prüf den Code auf dem Fernseher oder beim Admin.');
+  if (room.meta.v !== 5) { location.href = PATH.replace(/[^/]*$/, '') + 'klassisch/?r=' + c; return; }
   const old = at(room, 'players', pid) || {}, others = { ...(room.players || {}) }; delete others[pid];
-  await store.update(c, { ['players/' + pid]: { name, av: av || '', c: old.c ?? freeColor(others), score: old.score || 0, on: true, joined: old.joined || Date.now(), last: old.last || null } });
+  await store.update(c, { ['players/' + pid]: { name, av: av || '', c: old.c ?? freeColor(others), score: old.score || 0, on: true, joined: old.joined || Date.now(), fav: old.fav || +ls.get('hd-fav') || null } });
   enter(c);
 }
-let unwatch = null, stopPres = null, stopTv = null;
+export const setFav = d => { ls.set('hd-fav', d || ''); return store.update(G.code, { ['players/' + pid + '/fav']: d || null }); };
+
+let unwatch = null, stopPres = null, stopTv = null, hostPres = null;
 const stopPresence = () => { if (stopPres) { try { stopPres(); } catch (e) {} stopPres = null; } };
+/* Der letzte Raum, falls die App zwischendurch geschlossen wurde */
+export const lastRoom = () => { try { const x = JSON.parse(ls.get('hd-last') || 'null'); return x && Date.now() - x.t < 8 * 36e5 ? x.c : ''; } catch (e) { return ''; } };
+export const forget = () => ls.del('hd-last');
 export function enter(c) {
+  ls.set('hd-last', JSON.stringify({ c, t: Date.now() }));
   G.code = c; G.room = null; let pres = false, n = 0; setUrl('r=' + c + keep());
   if (unwatch) unwatch();
   unwatch = store.watch(c, v => {
@@ -96,7 +136,8 @@ export function enter(c) {
     const inRoom = !!at(v, 'players', pid, 'name');
     if (!pres && inRoom) { pres = true; stopPres = store.presence(c, pid); }
     if (pres && !inRoom) { pres = false; stopPresence(); }
-    if (G.isHost) hostTick();
+    if (G.isHost && !hostPres) { hostPres = store.hostPresence(c); store.update(c, { 'meta/hi': INST }); if (v.meta.status === 'play') G.tap = true; /* nach dem Neuladen braucht der Ton erst wieder einen Fingertipp */ }
+    if (!G.isHost && hostPres) { hostPres(); hostPres = null; }
     change();
   }, e => { G.fatal = 'Verbindung zum Spiel fehlgeschlagen: ' + e.message; change(); });
 }
@@ -112,72 +153,148 @@ export function enterTv(c) {
 }
 export const tvSay = patch => { if (!G.code || !G.tvId) return; const p = {}; for (const k in patch) p['tv/' + G.tvId + '/' + k] = patch[k]; store.update(G.code, p); };
 export function goHome(msg) {
-  if (unwatch) unwatch(); unwatch = null; stopPresence(); if (stopTv) { try { stopTv(); } catch (e) {} stopTv = null; }
-  clearTimeout(revealT); revealT = null;
-  Object.assign(G, { code: null, room: null, isHost: false, tv: false, tvEnded: false, view: 'home' }); params.delete('r'); params.delete('tv');
+  if (!G.tv) forget();
+  if (unwatch) unwatch(); unwatch = null; stopPresence(); if (hostPres) { try { hostPres(); } catch (e) {} hostPres = null; } if (stopTv) { try { stopTv(); } catch (e) {} stopTv = null; }
+  Object.assign(G, { code: null, room: null, isHost: false, tv: false, tvEnded: false, view: 'home', tap: false }); params.delete('r'); params.delete('tv');
   setUrl(keep()); change(); if (msg) toast(msg, 4000);
 }
-export async function leaveGame() { const c = G.code, r = at(G.room, 'meta', 'round') || 0; stopPresence(); try { await store.update(c, { ['players/' + pid]: null, ['ranks/' + r + '/' + pid]: null }); } catch (e) {} goHome('Du hast das Spiel verlassen.'); }
+export async function leaveGame() { const c = G.code; stopPresence(); try { await store.update(c, { ['players/' + pid]: null }); } catch (e) {} goHome('Du hast das Spiel verlassen.'); }
 export async function endGame() { const c = G.code; if (unwatch) unwatch(); unwatch = null; try { await store.remove(c); } catch (e) { toast('Beenden hat nicht geklappt: ' + e.message); return; } goHome('Spiel beendet.'); }
-export const removePlayer = id => store.update(G.code, { ['players/' + id]: null, ['ranks/' + R() + '/' + id]: null });
+export const removePlayer = id => store.update(G.code, { ['players/' + id]: null });
 export const setMeta = patch => { const p = {}; for (const k in patch) p['meta/' + k] = patch[k]; return store.update(G.code, p); };
+/* Ist das Gerät des Admins länger weg, kann jemand anderes übernehmen */
+export const hostGone = () => { const t = at(G.room, 'meta', 'gone'); return !G.isHost && !!t && now() - t > 12000; };
+export const takeOver = () => { G.tap = true; return setMeta({ host: pid, hi: INST, gone: null, out: 'host' }); };
+export const otherWindow = () => G.isHost && meta().hi && meta().hi !== INST;
+export const thisWindow = () => { G.tap = meta().status === 'play'; return setMeta({ hi: INST }); };
 
-/* ---------- Ablauf (steuert nur der Admin) ---------- */
-const RESET = { votes: null, shown: null, songs: null, guesses: null, gres: null, ranks: null };
+/* ---------- Was Mitspieler schicken ---------- */
+export const answer = v => { const s = S(); return store.update(G.code, { ['an/' + N() + '/' + (s.k || 0) + '/' + pid]: { v, t: Math.max(0, Math.round(now() - s.t0)) } }); };
+export const unlock = () => store.update(G.code, { ['an/' + N() + '/' + (S().k || 0) + '/' + pid]: null });
+export const setJoker = v => store.update(G.code, { ['jk/' + pid]: v ? N() : null });
+export const like = v => store.update(G.code, { ['lk/' + N() + '/' + pid]: v ? 1 : null });
+export const liked = (id = pid, n = N()) => !!at(G.room, 'lk', n, id);
+
+/* ---------- Taktgeber (nur das Gerät des Admins) ---------- */
+const upd = p => store.update(G.code, p);
+let snd = 0;
+const sound = (id, x) => ({ 'g/snd': { k: INST + (++snd), id: id || '', at: now(), ...x } });
+const usedOld = () => { try { return JSON.parse(ls.get('hd-used') || '[]'); } catch (e) { return []; } };
+const remember = ids => ls.set('hd-used', JSON.stringify([...usedOld().filter(x => !ids.includes(x)), ...ids].slice(-320)));
+
+/* Was der Gruppe liegt: genannte Lieblingszeiten, Trefferquote je Jahrzehnt und wer „Mehr davon“ getippt hat */
+export function affinity() {
+  const ps = players(), n = ps.length || 1, out = {}, cnt = {}, hit = {}, rounds = {}, fire = {};
+  ps.forEach(([, p]) => { if (p.fav) out[p.fav] = (out[p.fav] || 0) + 1 / n; });
+  hist().forEach((q, r) => {
+    const d = q.d; rounds[d] = (rounds[d] || 0) + 1; fire[d] = (fire[d] || 0) + Object.keys(at(G.room, 'lk', r) || {}).length / n;
+    const rs = allRes(r); Object.keys(rs).forEach(k => { const sp = ru.stepOf(q, +k, env()); if (!['ask', 'text', 'duel'].includes(sp.kind)) return; const e = ru.decKey(BYID[sp.song].y); Object.values(rs[k] || {}).forEach(x => { cnt[e] = (cnt[e] || 0) + 1; hit[e] = (hit[e] || 0) + (x.ok ? 1 : 0); }); });
+  });
+  for (const d in cnt) if (cnt[d] >= 4) out[d] = (out[d] || 0) + Math.max(0, hit[d] / cnt[d] - .35);
+  for (const d in fire) out[d] = (out[d] || 0) + .6 * fire[d] / rounds[d];
+  return out;
+}
+function context() {
+  const c = cfg(), used = new Set(), usedY = new Set(), dueled = {}, sung = {}, h = [], add = (o, id) => { o[id] = (o[id] || 0) + 1; };
+  hist().forEach(q => { q.s.forEach(id => used.add(id)); if (q.y) usedY.add(q.y); else q.s.forEach(id => usedY.add(BYID[id].y)); if (q.g === 'duell') { add(dueled, q.a); add(dueled, q.b); } if (q.g === 'mic' && q.a) add(sung, q.a); h.push({ d: q.d, g: q.g, gold: q.gold || 0 }); });
+  return { dec: c.dec, lvl: c.lvl, aff: affinity(), games: ru.ALL.filter(x => !c.off.includes(x)), ids: players().filter(([, p]) => p.on !== false).map(([id]) => id), hist: h, used, old: new Set(usedOld()), usedY, dueled, sung };
+}
+async function startRound(n, total, force) {
+  const c = context(); if (force) c.hist = c.hist.slice(0, n);
+  const kind = force || (n >= total - 1 ? 'finale' : ru.nextGame(c)), q = ru.buildRound(c, kind), t = now();
+  q.w = ru.makeReel(q, c); remember(q.s);
+  const seen = hist().slice(0, n).some(x => x.g === kind);
+  await upd({ ['h/' + n]: q, ['an/' + n]: null, ['rs/' + n]: null, 'g/n': n, 'g/N': total, 'g/k': 0, 'g/ph': 'intro', 'g/t0': t, 'g/T': ru.introMs(q, seen), 'g/c': 0, 'g/sa': null, 'g/pz': null, 'g/sr': null, 'g/swap': force ? 1 : null, ...sound('', { st: 'stop' }) });
+}
 export async function startGame() {
-  const plan = buildPlan(meta().rounds);
-  const patch = { 'meta/status': 'question', 'meta/round': 0, 'meta/rounds': plan.length, 'meta/started': Date.now(), plan, ...RESET };
-  for (const id of Object.keys(G.room.players || {})) { patch['players/' + id + '/score'] = 0; patch['players/' + id + '/last'] = null; }
-  await store.update(G.code, patch);
+  const patch = { 'meta/status': 'play', 'meta/started': Date.now(), 'meta/hi': INST, h: null, an: null, rs: null, sm: null, jk: null, lk: null, g: null };
+  for (const id of Object.keys(G.room.players || {})) patch['players/' + id + '/score'] = 0;
+  G.tap = false; await upd(patch); await startRound(0, cfg().len);
 }
-export function markPlaying(i) { const st = songSt(i), now = store.serverNow(); return store.update(G.code, { ['songs/' + R() + '/' + i + '/p']: st.p || now, ['songs/' + R() + '/' + i + '/last']: now, 'meta/stop': null }); }
-export const markStopped = () => store.update(G.code, { 'meta/stop': store.serverNow() });
-export const lastCall = i => store.update(G.code, { ['songs/' + R() + '/' + i + '/fl']: store.serverNow() });
-export async function revealSong(i, extra) {
-  const r = R(), q = Q(), s = BYID[q.s[i]], g = guessesFor(i), now = store.serverNow(), base = 'songs/' + r + '/' + i + '/', patch = { [base + 'rv']: now };
-  if (songSt(i).rv) return;
-  if (!songSt(i).p) { patch[base + 'p'] = now; patch[base + 'last'] = now; }
-  if (extra && extra.cv) patch[base + 'cv'] = extra.cv;
-  if (extra && extra.lk) patch[base + 'lk'] = extra.lk;
-  for (const [id, p] of players()) {
-    const res = judge(g[id], s); patch['gres/' + r + '/' + i + '/' + id] = res;
-    const add = GUESS_PTS * (res.t + res.a); if (add) patch['players/' + id + '/score'] = (p.score || 0) + add;
-  }
-  await store.update(G.code, patch);
+const phase = (ph, T, x) => upd({ 'g/ph': ph, 'g/t0': now(), 'g/T': T, ...x });
+async function goStep(k) {
+  const q = Q(), sp = ru.stepOf(q, k, env()), id = sp.kind === 'rank' ? q.s[0] : sp.song, base = { 'g/k': k, 'g/c': 0, 'g/sa': null };
+  E.all = 0; E.bad = 0;
+  if (id) await phase('load', 0, { ...base, 'g/sr': null, ...sound(id, { st: 'play', ...(sp.cut ? { cut: sp.cut } : {}) }) });
+  else await phase('ask', sp.T, { ...base, ...(sp.kind === 'sing' ? { 'g/snd/mu': 1 } : sp.kind === 'vote' ? { 'g/snd/mu': null } : {}) });
 }
-export const at_ = (r, i) => !!at(G.room, 'songs', r, i);
-export const addCover = (r, i, x) => store.update(G.code, { ['songs/' + r + '/' + i + '/cv']: x.cv || null, ['songs/' + r + '/' + i + '/lk']: x.lk || null });
-export async function toggleRes(i, id, k) {
-  const cur = gresFor(i)[id] || { t: 0, a: 0 }, nv = cur[k] ? 0 : 1, p = G.room.players[id]; if (!p) return;
-  await store.update(G.code, { ['gres/' + R() + '/' + i + '/' + id + '/' + k]: nv, ['players/' + id + '/score']: (p.score || 0) + (nv ? GUESS_PTS : -GUESS_PTS) });
-}
-export async function tapRank(i) {
-  if (meta().status !== 'question' || !songSt(i).rv) return;
-  let cur = rankOfPlayer(pid); cur = cur.includes(i) ? cur.filter(x => x !== i) : cur.concat(i);
-  await store.update(G.code, { ['ranks/' + R() + '/' + pid]: cur.length ? cur.join(',') : null });
-}
-export const clearRank = () => store.update(G.code, { ['ranks/' + R() + '/' + pid]: null });
-export const saveGuess = (r, i, t, a) => store.update(G.code, { ['guesses/' + r + '/' + i + '/' + pid]: { t: t.slice(0, 80), a: a.slice(0, 80) } });
+const E = { busy: false, all: 0, bad: 0, fails: 0 };
+const ready = () => G.isHost && G.room && meta().status === 'play' && meta().hi === INST && !G.tap && Q() && !at(G.room, 'g', 'pz');
 
-/* Aufgelöst wird erst, wenn alle fertig sortiert haben – mit 3 Sekunden Puffer zum Umentscheiden */
-let revealing = false, revealT = null; const REVEAL_DELAY = 3000;
-export function hostTick() {
-  const ready = meta().status === 'question' && allSorted();
-  if (!ready) { clearTimeout(revealT); revealT = null; return; }
-  if (revealT || revealing) return;
-  const r = R();
-  revealT = setTimeout(async () => { revealT = null; if (G.room && meta().status === 'question' && R() === r && allSorted() && !revealing) { revealing = true; try { await resolveRound(); } finally { revealing = false; } } }, REVEAL_DELAY);
+async function tick() {
+  if (E.busy || !ready()) return; E.busy = true;
+  try {
+    const s = S(), q = Q(), t = now(), due = s.T && t >= s.t0 + s.T;
+    if (s.ph === 'intro') { if (due) await intro(); }
+    else if (s.ph === 'gold') { if (due) await goStep(ru.firstStep(q, env())); }
+    else if (s.ph === 'load') await loading(s, t);
+    else if (s.ph === 'ask') await asking(s, q, t);
+    else if (s.ph === 'show') { if (due) await after(); }
+    else if (s.ph === 'table') { if (due) await startRound(N() + 1, s.N); }
+  } catch (e) { console.error(e); } finally { E.busy = false; }
 }
-async function resolveRound() {
-  const r = R(), ord = orderIdx(Q()), bonus = meta().bonus ?? 2, patch = { 'meta/status': 'reveal', 'meta/stop': store.serverNow() };
-  for (const [id, p] of players()) {
-    const mr = rankOfPlayer(id), hits = ord.filter((x, k) => mr[k] === x).length, b = hits === N_SONGS ? bonus : 0;
-    patch['players/' + id + '/score'] = (p.score || 0) + hits + b;
-    patch['players/' + id + '/last'] = { r, hits, bonus: b, guess: guessPts(id) };
+setInterval(tick, 120);
+const intro = () => Q().gold ? phase('gold', ru.GOLD_MS) : goStep(ru.firstStep(Q(), env()));
+
+/* Die Uhr startet erst, wenn die Musik wirklich läuft */
+async function loading(s, t) {
+  const sp = step(), r = s.sr;
+  if (r && r.k === s.snd.k && r.s === 'on') { E.fails = 0; M.help = ''; await phase('ask', sp.T); return; }
+  if (r && r.k === s.snd.k && r.s === 'blk') { M.help = 'blk'; change(); return; }
+  if (r && r.k === s.snd.k && r.s === 'tot') { M.help = 'tot'; await upd({ 'g/pz': now() }); change(); return; }
+  /* net = Nachschlagen klappt nicht (Internet), err = nur dieser eine Song klemmt */
+  if ((r && r.k === s.snd.k && (r.s === 'err' || r.s === 'net')) || t - s.t0 > 9000) {
+    if (++E.bad < 2) { await phase('load', 0, { 'g/sr': null, ...sound(s.snd.id, { st: 'play', re: 1, ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); return; }
+    if (++E.fails > 1 || (r && r.s === 'net')) { E.fails = 0; M.help = 'err'; await upd({ 'g/pz': now() }); change(); return; }
+    /* Ein einzelner Song ohne Ton: Sortieren und Vergleichen gehen auch still, alles andere wird übersprungen */
+    if (sp.kind === 'rank' || sp.kind === 'more') await phase('ask', sp.T); else { toast('Eine Hörprobe lädt nicht. Weiter geht’s.'); await after(true); }
   }
-  await store.update(G.code, patch);
 }
-export async function nextRound() { const m = meta(); if (m.round + 1 >= m.rounds) await setMeta({ status: 'final', stop: store.serverNow() }); else await setMeta({ status: 'question', round: m.round + 1, stop: null }); }
-/* Früher Schluss: ganze Runden zählen, eine angefangene Runde nicht für die Auszeichnungen */
-export const finishNow = () => setMeta({ status: 'final', stop: store.serverNow() });
-export const backToLobby = () => store.update(G.code, { 'meta/status': 'lobby', 'meta/round': 0, plan: null, ...RESET });
+async function asking(s, q, t) {
+  const sp = step(), e = t - s.t0, over = e >= s.T + (sp.who && !sp.who.length ? 0 : ru.GRACE);
+  if (sp.kind === 'rank') { const c = Math.floor(e / sp.clip) % q.s.length; if (c !== (s.c || 0) && e < s.T) await upd({ 'g/c': c, ...sound(q.s[c], { st: 'play' }) }); }
+  const a = ans(), miss = missing(), some = expected(sp).length > 0, solved = sp.kind === 'duel' && sp.who.some(id => a[id] && sp.opts[a[id].v] === sp.song);
+  if (over) return resolve();
+  if (some && (!miss.length || solved) && Object.keys(a).length) { E.all = E.all || t; if (t - E.all >= (solved ? 250 : 800)) return resolve(); } else E.all = 0;
+}
+async function resolve() {
+  const n = N(), s = S(), k = s.k || 0, q = Q(), e = env(), sp = ru.stepOf(q, k, e), a = ans(), scores = {}; players().forEach(([id, p]) => { scores[id] = p.score || 0; });
+  const out = ru.judgeStep(q, k, sp, a, e, allRes(), scores), patch = { ['rs/' + n + '/' + k]: out };
+  if (sp.kind === 'dare') {
+    const c = context(), yes = Object.keys(out).filter(id => out[id].ok), min = Math.min(...yes.map(id => c.sung[id] || 0)), pool = yes.filter(id => (c.sung[id] || 0) === min);
+    if (!pool.length) { await startRound(n, s.N, 'blitz'); return; } /* keiner traut sich: dann eben Blitzraten */
+    patch['h/' + n + '/a'] = pool[Math.floor(Math.random() * pool.length)];
+  }
+  if (sp.fin) players().forEach(([id, p]) => { patch['players/' + id + '/score'] = Math.max(0, (p.score || 0) + (out[id] ? out[id].p : 0)); patch['sm/' + n + '/' + id] = { b: out[id] ? out[id].p : 0, m: 1, t: out[id] ? out[id].p : 0, o: p.score || 0 }; });
+  if (!sp.show) { await upd(patch); return after(); }
+  /* Zur Auflösung springt die Musik an die zweite Stelle des Songs, wenn es eine gibt */
+  const top = sp.kind === 'rank' ? q.s[ru.orderOf(q.s)[0]] : sp.cut || (['ask', 'text', 'year'].includes(sp.kind) && BYID[sp.song].am) ? sp.song : '';
+  await phase('show', sp.show, { ...patch, ...(top ? sound(top, { st: 'play', rf: 1 }) : {}) });
+}
+async function after() {
+  const k = S().k || 0, nx = ru.nextStep(Q(), k, allRes()); if (nx >= 0) return goStep(nx);
+  if (Q().g === 'finale') { await upd({ 'meta/status': 'final', 'g/ph': 'end' }); return; }
+  return finishRound();
+}
+async function finishRound() {
+  const n = N(), q = Q(), rs = allRes(), ids = env().ids, x = ru.extras(q, rs, ids), patch = {}, old = Object.fromEntries(places().map(z => [z.id, z.place]));
+  players().forEach(([id, p]) => {
+    let b = 0; Object.keys(rs).forEach(k => { const r = at(rs, k, id); if (r) b += r.p || 0; });
+    const m = factor(id), t = (b + (x[id] || 0)) * m; patch['sm/' + n + '/' + id] = { b, x: x[id] || 0, m, t, o: p.score || 0, pl: old[id] }; if (t) patch['players/' + id + '/score'] = (p.score || 0) + t;
+  });
+  await phase('table', cfg().slow ? 0 : ru.TABLE_MS, patch);
+}
+
+/* ---------- Eingriffe des Admins ---------- */
+const act = f => async (...a) => { for (let i = 0; E.busy && i < 40; i++) await new Promise(r => setTimeout(r, 25)); if (!G.room) return; E.busy = true; try { await f(...a); } catch (e) { toast('Das hat nicht geklappt: ' + e.message); } finally { E.busy = false; } };
+/* „Weiter“: je nach Phase der nächste sinnvolle Schritt */
+export const skip = act(async () => { const s = S(); if (s.pz) await unpause(); if (s.ph === 'intro') await intro(); else if (s.ph === 'gold') await goStep(ru.firstStep(Q(), env())); else if (s.ph === 'ask' || s.ph === 'load') await resolve(); else if (s.ph === 'show') await after(); else if (s.ph === 'table') await startRound(N() + 1, s.N); });
+const unpause = () => { const s = S(); return upd({ 'g/pz': null, 'g/t0': s.t0 + (now() - s.pz) }); };
+export const pause = act(() => S().pz ? unpause() : upd({ 'g/pz': now() }));
+/* Ein Song, den alle lieben: noch einmal ganz laufen lassen, das Spiel wartet so lange */
+export const singAlong = act(() => { const s = S(), sp = step(), id = s.ph === 'table' ? topSong() : sp.song || topSong(); return upd({ 'g/t0': now(), 'g/T': s.ph === 'table' && cfg().slow ? 0 : BYID[id].am ? 60500 : 30500, 'g/sa': 1, ...sound(id, { st: 'play', full: 1, rf: 1 }) }); });
+export const topSong = () => { const q = Q(); return q.s.slice().sort((a, b) => BYID[b].p - BYID[a].p)[0]; };
+export const retrySound = act(async () => { M.help = ''; G.tap = false; E.bad = 0; E.fails = 0; change(); const s = S(); if (s.pz) await unpause(); if (s.ph === 'load') await phase('load', 0, { 'g/sr': null, ...sound(s.snd.id, { st: 'play', ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); });
+export const finishNow = act(() => upd({ 'meta/status': 'final', 'g/ph': 'end', 'g/pz': null, ...sound('', { st: 'stop' }) }));
+export const extend = act(async m => { const n = hist().length; await upd({ 'meta/status': 'play', jk: null }); await startRound(n, n + m); });
+export const backToLobby = act(() => upd({ 'meta/status': 'lobby', h: null, an: null, rs: null, sm: null, jk: null, lk: null, g: null }));

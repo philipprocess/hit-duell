@@ -7,9 +7,9 @@ export const PATH = HOME ? location.pathname.replace(/index\.html$/, '') : locat
 export const LOCAL = !window.FIREBASE_CONFIG || params.get('local') === '1';
 export const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 export const fmt = m => m >= 1000 ? (m / 1000).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Mrd.' : Math.round(m).toLocaleString('de-DE') + ' Mio.';
-export const half = n => Math.round((n || 0) * 2) / 2;
-export const fp = n => half(n).toLocaleString('de-DE');
-export const punkte = n => fp(n) + (half(n) === 1 ? ' Punkt' : ' Punkte');
+export const fp = n => Math.round(n || 0).toLocaleString('de-DE');
+export const punkte = n => fp(n) + (Math.round(n || 0) === 1 ? ' Punkt' : ' Punkte');
+export const plus = n => (n < 0 ? '−' : '+') + fp(Math.abs(n));
 export const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
