@@ -12,7 +12,7 @@ import * as mu from './music.js';
 import { M } from './mstate.js';
 import { sfx, sfxSet, sfxUnlock, play } from './sfx.js';
 import { fx } from './fx.js';
-import { ALL, GAMES, LEVELS, minutes } from './rounds.js';
+import { ALL, GAMES, LENGTHS, LEVELS, MORE, minutes } from './rounds.js';
 import { Round } from './play.jsx';
 import { inst, install, isApp, isIos, isAndroid, inOther, safariUrl } from './app.js';
 
@@ -35,47 +35,53 @@ export function useLobbyYear(ms = 10000) {
 }
 export const Btn = ({ kind = 'pop', ...p }) => <button type="button" {...p} class={'btn ' + kind + (p.class ? ' ' + p.class : '')} />;
 /* Zweimal tippen statt Rückfrage-Fenster */
-function Sure({ children, ask, onYes, kind = 'plain' }) {
+function useSure(onYes) {
   const [arm, setArm] = useState(false), t = useRef();
   useEffect(() => () => clearTimeout(t.current), []);
-  return <Btn kind={arm ? 'warn' : kind} onClick={() => { if (arm) { setArm(false); onYes(); } else { setArm(true); t.current = setTimeout(() => setArm(false), 4000); } }}>{arm ? ask : children}</Btn>;
+  return [arm, () => { if (arm) { setArm(false); onYes(); } else { setArm(true); t.current = setTimeout(() => setArm(false), 4000); } }];
 }
+function Sure({ children, ask, onYes, kind = 'plain' }) { const [arm, tap] = useSure(onYes); return <Btn kind={arm ? 'warn' : kind} onClick={tap}>{arm ? ask : children}</Btn>; }
+/* Zeilen wie in einem Einstellungsmenü: links worum es geht, rechts der aktuelle Stand */
+const Row = ({ label, value, onClick, now }) => <button type="button" class={'rowb' + (now ? ' one' : '')} onClick={onClick}><b>{label}</b>{!now && <><span>{value}</span><Icon n="go" /></>}</button>;
+function SureRow({ label, ask, onYes }) { const [arm, tap] = useSure(onYes); return <button type="button" class={'rowb one' + (arm ? ' wn' : '')} onClick={tap}><b>{arm ? ask : label}</b></button>; }
+/* Genau eins gilt: Ein Tipp wählt und schließt */
+const Opts = ({ value, options, onPick, label }) => <div class="ops" role="radiogroup" aria-label={label}>{options.map(([v, t, sub]) => <button type="button" role="radio" aria-checked={v === value} key={v} class="op" onClick={() => onPick(v)}><span><strong>{t}</strong><small>{sub}</small></span>{v === value && <Icon n="check" />}</button>)}</div>;
 const Chips = ({ options, value, onPick, label, multi }) => <div class="chips" role="group" aria-label={label}>{options.map(([v, t]) => { const on = multi ? value.includes(v) : v === value; return <button type="button" key={v} aria-pressed={on} onClick={() => onPick(v)}>{t}</button>; })}</div>;
 export const decName = d => String(d).slice(2) + 'er';
 
 /* ---------- Start ---------- */
 const Rules = ({ all }) => <>
   <ol class="rules">
-    <li><b>Ein Jahr wird gezogen.</b> Dazu kommt ein Minispiel, jede Runde ein anderes.</li>
-    <li><b>Hören, tippen, einloggen.</b> Jeder sieht, wer noch fehlt. Sind alle fertig, wird sofort aufgelöst.</li>
-    <li><b>Joker und goldene Jahre.</b> Dein Joker verdoppelt dir eine Runde. In goldenen Jahren zählt für alle alles doppelt.</li>
+    <li><b>Hören.</b> Jede Runde bringt ein neues Jahr und ein Minispiel.</li>
+    <li><b>Einloggen.</b> Tipp deine Antwort auf dem Handy. Alle sehen, wer noch fehlt.</li>
+    <li><b>Punkten.</b> Dein Joker verdoppelt eine Runde, zur Halbzeit bekommst du einen neuen. Goldene Jahre zählen für alle doppelt.</li>
     <li><b>Finale.</b> Zum Schluss setzt jeder Punkte auf einen letzten Song.</li>
   </ol>
-  {all && <div class="minis"><h3>Die Minispiele</h3>{ALL.map(k => <p key={k}><b>{GAMES[k].name}.</b> {GAMES[k].rule}</p>)}</div>}
+  {all && <><h3>Die Minispiele</h3><dl class="minis">{ALL.map(k => <div key={k}><dt>{GAMES[k].name}</dt><dd>{GAMES[k].rule}</dd></div>)}</dl></>}
 </>;
 function Home() {
-  const y = useLobbyYear(6000), [sheet, setSheet] = useState('');
+  const y = useLobbyYear(6000), [sheet, setSheet] = useState(''), [busy, setBusy] = useState(false), close = () => setSheet('');
   const [back, setBack] = useState('');
   useEffect(() => { const c = g.lastRoom(); if (!c || !store) return; store.get(c).then(v => { if (v && v.meta && v.meta.v === 5 && (v.meta.host === pid || (v.players && v.players[pid]))) setBack(c); else g.forget(); }, () => {}); }, []);
+  /* Wer schon einmal gespielt hat, landet ohne Umweg in der Lobby. Name und Figur ändert man dort mit einem Tipp. */
+  const create = async () => { const nm = ls.get('hd-name'); if (!nm) return go('create'); setBusy(true); try { await g.createRoom({ name: nm, av: myEmoji() }); scrollTo(0, 0); } catch (x) { toast('Das Spiel konnte nicht angelegt werden: ' + x.message, 5000); setBusy(false); } };
   return <Frame y={y} cls="home" head={<Logo />}>
-    {back && <section class="card back"><h2>Dein Spiel läuft noch.</h2><Btn onClick={() => g.enter(back)}>Zurück in Raum {back}</Btn></section>}
     <div class="hero">
       <Device year={y} on key={y} cls="pop-in" />
       <div class="hero-t">
         <h1>Wer erkennt<br />den Hit zuerst?</h1>
         <div class="stack">
-          <Btn onClick={() => go('create')}>Spiel erstellen</Btn>
+          {back && <Btn onClick={() => g.enter(back)}>Zurück in Raum {back}</Btn>}
+          <Btn kind={back ? 'paper' : 'pop'} disabled={busy} onClick={create}>{busy ? 'Moment …' : 'Spiel erstellen'}</Btn>
           <Btn kind="paper" onClick={() => go('join')}>Mitspielen</Btn>
-          <Btn kind="plain" onClick={() => go('tvjoin')}>Auf dem Fernseher zeigen</Btn>
         </div>
+        <nav class="links"><button type="button" onClick={() => setSheet('rules')}>So geht’s</button><button type="button" onClick={() => go('tvjoin')}>Fernseher</button>{!isApp() && !inst.done && <button type="button" onClick={() => setSheet('app')}>Als App</button>}</nav>
       </div>
     </div>
-    {!isApp() && !inst.done && <section class="card getapp"><img src="icon-180.png" alt="" /><div><h2>Hit-Duell als App</h2><p>Eigenes Symbol, ohne Browserleiste, kostenlos.</p></div><Btn kind="ink" onClick={async () => { if (inst.ev) { await install(); change(); } else setSheet('app'); }}>Installieren</Btn></section>}
-    <section class="card"><h2>So geht’s</h2><Rules /></section>
-    {osCalm() && <p class="foot">{calm() ? 'Auf diesem Gerät sind Animationen ausgeschaltet. ' : 'Animationen laufen, obwohl sie auf diesem Gerät ausgeschaltet sind. '}<button type="button" class="lnk" onClick={toggleMotion}>{calm() ? 'Hier einschalten' : 'Ausschalten'}</button></p>}
-    <p class="foot">Ganze Songs über Spotify? Das geht nur in der <a href="klassisch/">klassischen Version</a>.</p>
+    {osCalm() && <p class="foot">{calm() ? 'Animationen sind auf diesem Gerät aus. ' : 'Animationen laufen, obwohl sie auf diesem Gerät aus sind. '}<button type="button" class="lnk" onClick={toggleMotion}>{calm() ? 'Einschalten' : 'Ausschalten'}</button></p>}
     {LOCAL && <p class="foot">Testmodus: Das Spiel läuft nur in Tabs dieses Browsers.</p>}
-    {sheet === 'app' && <Sheet title="Als App installieren" onClose={() => setSheet('')}><AppHelp /></Sheet>}
+    {sheet === 'app' && <Sheet title="Hit-Duell als App" onClose={close}><p>Mit eigenem Symbol und ohne Browserleiste, kostenlos. Mitspieler brauchen nur den Link oder den QR-Code.</p>{inst.ev ? <Btn onClick={async () => { await install(); close(); change(); }}>Jetzt installieren</Btn> : <AppHelp />}</Sheet>}
+    {sheet === 'rules' && <Sheet title="So geht’s" onClose={close}><Rules all /><p class="hint">Ganze Songs über Spotify gibt es nur in der <a href="klassisch/">klassischen Version</a>.</p></Sheet>}
   </Frame>;
 }
 function AppHelp() {
@@ -84,13 +90,13 @@ function AppHelp() {
     <li>Tippe in Safari auf die <b>drei Punkte</b> neben der Adresse und dann auf <b>Teilen</b>. Auf älteren iPhones liegt Teilen <Icon n="share" /> direkt in der unteren Leiste.</li>
     <li>Scrolle nach unten und wähle <b>Zum Home-Bildschirm</b>.</li>
     <li>Lass „Als Web-App öffnen“ eingeschaltet und tippe auf <b>Hinzufügen</b>.</li>
-  </ol><p class="hint">Mitspieler müssen nichts installieren. Für sie reicht der Link oder der QR-Code.</p></>;
+  </ol></>;
   return <><ol class="rules">{isAndroid ? <>
     <li>Öffne in Chrome oben rechts das Menü mit den <b>drei Punkten</b>.</li>
     <li>Wähle <b>App installieren</b> oder <b>Zum Startbildschirm hinzufügen</b>.</li></> : <>
     <li>In Chrome und Edge: Klick rechts in der Adressleiste auf das <b>Installieren-Symbol</b>.</li>
     <li>In Safari auf dem Mac: Ablage, <b>Zum Dock hinzufügen</b>.</li></>}
-  </ol><p class="hint">Mitspieler müssen nichts installieren. Für sie reicht der Link oder der QR-Code.</p></>;
+  </ol></>;
 }
 const toggleMotion = () => { setMotion(calm()); change(); };
 const go = v => { G.view = v; change(); scrollTo(0, 0); };
@@ -120,21 +126,20 @@ function Join({ code }) {
   </Frame>;
 }
 function Create() {
-  const [n, setN] = useState(ls.get('hd-name') || ''), [av, setAv] = useState(myEmoji), [plays, setPlays] = useState(true), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const [n, setN] = useState(ls.get('hd-name') || ''), [av, setAv] = useState(myEmoji), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   const send = async e => {
-    e.preventDefault(); const nm = n.trim().slice(0, 16); if (plays && !nm) return setErr('Trag deinen Namen ein oder schalte „Ich spiele mit“ aus.');
-    setBusy(true); setErr(''); if (nm) ls.set('hd-name', nm); ls.set('hd-av', av);
-    try { await g.createRoom({ name: plays ? nm : '', av }); } catch (x) { setErr('Das Spiel konnte nicht angelegt werden: ' + x.message); setBusy(false); }
+    e.preventDefault(); const nm = n.trim().slice(0, 16); if (!nm) return setErr('Wie heißt du? Trag deinen Namen ein.');
+    setBusy(true); setErr(''); ls.set('hd-name', nm); ls.set('hd-av', av);
+    try { await g.createRoom({ name: nm, av }); } catch (x) { setErr('Das Spiel konnte nicht angelegt werden: ' + x.message); setBusy(false); }
   };
   return <Frame y={1974} head={<><Logo /><Back /></>}>
     <form class="card form" onSubmit={send}>
       <h1>Neues Spiel</h1>
-      <p class="lead">Du bist Admin: Dieses Gerät steuert das Spiel und spielt die Musik.</p>
-      <label class="switch"><input type="checkbox" checked={plays} onChange={e => setPlays(e.target.checked)} /><i /><span>Ich spiele mit</span></label>
-      {plays && <><label class="line"><span>Name</span><input {...inputs} value={n} onInput={e => setN(e.target.value)} maxLength="16" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="go" /></label>
-        <p class="lbl">Deine Figur</p><EmojiPick value={av} onPick={setAv} /></>}
+      <label class="line"><span>Name</span><input {...inputs} value={n} onInput={e => setN(e.target.value)} maxLength="16" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="go" /></label>
+      <p class="lbl">Deine Figur</p><EmojiPick value={av} onPick={setAv} />
       {err && <p class="err" role="alert">{err}</p>}
       <button class="btn pop" disabled={busy}>{busy ? 'Moment …' : 'Lobby öffnen'}</button>
+      <p class="hint">Dieses Gerät steuert dann das Spiel und spielt die Musik.</p>
     </form>
   </Frame>;
 }
@@ -142,66 +147,90 @@ function TvJoin() {
   const [c, setC] = useState(''), [err, setErr] = useState('');
   const send = async e => { e.preventDefault(); const cc = g.cleanCode(c); if (cc.length !== 4) return setErr('Der Code hat vier Buchstaben.'); if (!(await store.exists(cc))) return setErr('Diesen Raum gibt es nicht. Der Code steht auf dem Handy des Admins.'); g.enterTv(cc); };
   return <Frame y={2014} head={<><Logo /><Back /></>}>
-    <form class="card form" onSubmit={send}><h1>Fernseher</h1><p class="lead">Dieses Gerät zeigt das Spiel groß für alle und spielt nicht mit.</p>
+    <form class="card form" onSubmit={send}><h1>Fernseher</h1><p class="lead">Dieses Gerät zeigt das Spiel groß für alle.</p>
       <label class="line"><span>Code</span><input {...inputs} class="code" value={c} onInput={e => setC(g.cleanCode(e.target.value))} maxLength="4" autocapitalize="characters" placeholder="KXTV" /></label>
       {err && <p class="err" role="alert">{err}</p>}<button class="btn pop">Anzeigen</button></form>
   </Frame>;
 }
 
-/* ---------- Kopfzeile und Menü im Spiel ---------- */
+/* ---------- Kopfzeile, Menü und alles, was von unten hochfährt ---------- */
 export function Head({ sheet, setSheet }) {
   const p = g.me(), m = g.meta(), s = g.S(), mid = m.status === 'play' && s.N, fac = mid && p && s.ph !== 'intro' && g.Q() && g.Q().g !== 'finale' ? g.factor(pid) : 1;
   return <>
-    {p ? <span class="who"><Token p={p} /><span><b>{p.name}</b>{m.status !== 'lobby' && <small>{punkte(p.score)}</small>}</span></span> : <span class="who"><Logo /></span>}
-    <span class="hr">{!G.link ? <span class="off">offline</span> : mid ? <span class="rno">{fac > 1 && <u>×{fac}</u>}Runde {s.n + 1}/{s.N}</span> : null}<button type="button" class="menu" aria-label="Menü" onClick={() => setSheet('menu')}><Icon n="more" /></button></span>
-    {sheet === 'menu' && <Menu close={() => setSheet('')} to={setSheet} />}
-    {sheet === 'music' && <Sheet title="Musik" onClose={() => setSheet('')}><Music /></Sheet>}
-    {sheet === 'people' && <Sheet title="Mitspieler" onClose={() => setSheet('')}><People /></Sheet>}
-    {sheet === 'rules' && <Sheet title="So geht’s" onClose={() => setSheet('')}><Rules all /></Sheet>}
-    {sheet === 'invite' && <Sheet title="Noch jemand?" onClose={() => setSheet('')}><Invite /></Sheet>}
-    {sheet === 'tv' && <Sheet title="Fernseher" onClose={() => setSheet('')}><TvHelp /></Sheet>}
+    {p ? <button type="button" class="who" aria-label="Name und Figur ändern" onClick={() => setSheet('me')}><Token p={p} /><span><b>{p.name}</b>{m.status !== 'lobby' && <small>{punkte(p.score)}</small>}</span></button> : <span class="who"><Logo /></span>}
+    <span class="hr">{!G.link ? <span class="offl">offline</span> : mid && s.ph !== 'intro' ? <span class="rno">{fac > 1 && <u>×{fac}</u>}Runde {s.n + 1}/{s.N}</span> : null}<button type="button" class="menu" aria-label="Menü" onClick={() => setSheet('menu')}><Icon n="more" /></button></span>
+    {sheet && PANEL[sheet] && <Panel k={sheet} to={setSheet} key={sheet} />}
   </>;
 }
-function Menu({ close, to }) {
-  const m = g.meta(), mid = m.status === 'play', pz = g.S().pz;
-  return <Sheet title={'Raum ' + G.code} onClose={close}><div class="stack">
-    {G.isHost && mid && <Btn kind="ink" onClick={() => { g.pause(); close(); }}>{pz ? 'Weiterspielen' : 'Spiel anhalten'}</Btn>}
-    <Btn kind="paper" onClick={() => to('invite')}>Jemanden dazuholen</Btn>
-    {G.isHost && <><Btn kind="paper" onClick={() => to('people')}>Mitspieler verwalten</Btn><Btn kind="paper" onClick={() => to('music')}>Musik einstellen</Btn><Btn kind="paper" onClick={() => to('tv')}>Fernseher verbinden</Btn></>}
-    <Btn kind="paper" onClick={() => to('rules')}>So geht’s</Btn>
-    {osCalm() && <Btn kind="paper" onClick={() => { toggleMotion(); close(); }}>{calm() ? 'Animationen einschalten' : 'Animationen ausschalten'}</Btn>}
-    {G.isHost && mid && <Sure kind="paper" ask="Wirklich jetzt schon zur Siegerehrung?" onYes={() => { close(); g.finishNow(); }}>Früher Schluss: zur Siegerehrung</Sure>}
-    {G.isHost ? <Sure ask="Wirklich für alle beenden?" onYes={g.endGame}>Spiel für alle beenden</Sure> : <Sure ask="Wirklich verlassen?" onYes={g.leaveGame}>Spiel verlassen</Sure>}
-  </div></Sheet>;
+const TEMPO = { 1: 'Gemütlich', 0: 'Zügig' };
+const dauer = m => ({ 30: 'eine halbe Stunde', 60: 'eine Stunde', 90: 'anderthalb Stunden' }[m] || m + ' Minuten');
+function Menu({ to }) {
+  const m = g.meta(), s = g.S(), mid = m.status === 'play', close = () => to('');
+  return <div class="rows">
+    {G.isHost && mid && <Row now label={s.pz ? 'Weiterspielen' : 'Spiel anhalten'} onClick={() => { g.pause(); close(); }} />}
+    {G.isHost && mid && <Row label="Tempo" value={TEMPO[g.cfg().slow ? 1 : 0]} onClick={() => to('slow')} />}
+    {m.status !== 'lobby' && <Row label="Leute dazuholen" onClick={() => to('invite')} />}
+    {G.isHost && <Row label="Mitspieler" value={g.players().length || ''} onClick={() => to('people')} />}
+    {G.isHost && mid && <Row label="Fernseher und Ton" value={g.tvOn() ? 'Verbunden' : ''} onClick={() => to('sound')} />}
+    <Row label="So geht’s" onClick={() => to('rules')} />
+    {osCalm() && <Row label="Animationen" value={calm() ? 'Aus' : 'An'} onClick={toggleMotion} />}
+    {G.isHost && mid && s.n + 2 < s.N && <SureRow label="Finale vorziehen" ask="Die nächste Runde wird das Finale?" onYes={() => { close(); g.finaleNext(); toast('Die nächste Runde ist das Finale.', 4000); }} />}
+    {G.isHost ? mid ? <SureRow label="Spiel beenden" ask="Wirklich jetzt zur Siegerehrung?" onYes={() => { close(); g.finishNow(); }} /> : <SureRow label="Raum schließen" ask="Wirklich für alle schließen?" onYes={g.endGame} /> : <SureRow label="Spiel verlassen" ask="Wirklich verlassen?" onYes={g.leaveGame} />}
+  </div>;
 }
 function People() {
-  const ps = g.players();
+  const ps = g.players(); if (!ps.length) return <p>Noch ist niemand da.</p>;
   return <ul class="people">{ps.map(([id, p]) => <li key={id}><Token p={p} /><span><b>{p.name}</b>{p.on === false && <small>gerade offline</small>}</span>{id === pid ? <small>du</small> : <Sure ask="Wirklich?" onYes={() => g.removePlayer(id)}>Entfernen</Sure>}</li>)}</ul>;
+}
+/* Name, Figur und Lieblingszeit, für den Admin auch: mitspielen oder nur leiten */
+function Me({ close }) {
+  const p = g.me() || {}, [n, setN] = useState(p.name || ls.get('hd-name') || ''), [av, setAv] = useState(p.av || myEmoji()), done = () => { const nm = n.trim().slice(0, 16); if (nm) g.saveMe({ name: nm, av }); close(); };
+  return <form class="me" onSubmit={e => { e.preventDefault(); done(); }}>
+    <label class="line"><span>Name</span><input {...inputs} value={n} onInput={e => setN(e.target.value)} maxLength="16" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="done" /></label>
+    <EmojiPick value={av} onPick={setAv} />
+    <p class="lbl">Deine Musikzeit</p><FavPick />
+    {G.isHost && g.meta().status === 'lobby' && <Row now label="Nur leiten, nicht mitspielen" onClick={() => { close(); g.joinIn(false); }} />}
+    <button class="btn pop">Fertig</button>
+  </form>;
 }
 function Invite() {
   const url = g.joinUrl();
   const share = async () => { try { if (navigator.share) { await navigator.share({ title: 'Hit-Duell', text: 'Spiel mit bei Hit-Duell, Raum ' + G.code, url }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); toast('Link kopiert.'); } catch (e) { toast(url, 6000); } };
-  return <div class="inv"><Qr text={url} /><div><Fit max={62} min={24} wide={112} slim={56} lines={1} cls="big-code">{G.code}</Fit><p class="hint">Kamera auf den Code halten oder den Link schicken.</p><Btn kind="ink" onClick={share}>Link teilen</Btn></div></div>;
+  return <div class="inv"><Qr text={url} /><div><Fit max={62} min={24} wide={112} slim={56} lines={1} cls="big-code">{G.code}</Fit><p class="hint">Mit der Handykamera scannen.</p><Btn kind="ink" onClick={share}>Link teilen</Btn></div></div>;
 }
-function TvHelp() {
-  const n = g.tvOn();
-  return <div class="tvh">{n ? <p class="okl"><Icon n="check" /> Ein Fernseher ist verbunden.</p> : <p>Öffne auf dem Fernseher, Laptop oder iPad diese Adresse:</p>}
-    <p class="addr">{location.host + PATH}</p>
-    <p>Dort „Auf dem Fernseher zeigen“ wählen und <b>{G.code}</b> eingeben. Ein iPad oder MacBook bringst du per AirPlay (Bildschirm synchronisieren) auf einen Apple TV.</p>
-    <Btn kind="ink" onClick={async () => { try { await navigator.clipboard.writeText(g.tvUrl()); toast('Fernseher-Link kopiert.'); } catch (e) { toast(g.tvUrl(), 8000); } }}>Fernseher-Link kopieren</Btn></div>;
-}
-export function Music() {
-  const out = g.meta().out === 'tv' ? 'tv' : 'host', [test, setTest] = useState('');
+/* Fernseher und Ton gehören zusammen: erst das Bild, dann woher die Musik kommt */
+export function Sound() {
+  const on = g.tvOn(), out = g.meta().out === 'tv' ? 'tv' : 'host', tvOut = out === 'tv' && on, [test, setTest] = useState('');
   const run = async () => { setTest('…'); sfxUnlock(); const ok = await mu.testSound(); setTest(ok ? 'ok' : 'err'); mu.redo(); };
+  const copy = async () => { try { await navigator.clipboard.writeText(g.tvUrl()); toast('Link kopiert.'); } catch (e) { toast(g.tvUrl(), 8000); } };
   return <div class="music">
-    {(g.tvOn() || out === 'tv') && <><p class="lbl">Der Ton kommt aus</p><Seg label="Ausgabe" value={out} onPick={v => g.setMeta({ out: v })} options={[['host', 'Diesem Gerät'], ['tv', 'Dem Fernseher']]} /></>}
-    {out === 'tv' && g.tvOn() ? g.tvSound() ? <p class="okl"><Icon n="check" /> Der Fernseher spielt den Ton ab.</p> : <p class="note">Klick einmal auf den Fernseher (Maus oder Fernbedienung), dann gibt er den Ton frei.</p>
-      : <>{out === 'tv' && <p class="note">Gerade ist kein Fernseher verbunden. Bis dahin kommt der Ton aus diesem Gerät.</p>}
-        <div class="row"><Btn kind="ink" onClick={run}>Ton testen</Btn>{mu.canAirPlay() && <Btn kind="ink" onClick={mu.airPlay}><Icon n="air" /> AirPlay</Btn>}</div>
-        {test === 'ok' ? <p class="okl"><Icon n="check" /> Der Ton läuft. Nichts gehört? Dann ist es nur zu leise.</p> : test === 'err' ? <NoSound /> : <p class="hint">HomePod, Apple TV oder Bluetooth-Box verbindest du über AirPlay oder das Kontrollzentrum, wie sonst beim Musikhören.</p>}</>}
-    <label class="switch"><input type="checkbox" checked={sfx.on} onChange={e => { sfxSet(e.target.checked); sfxUnlock(); change(); }} /><i /><span>Effekte auf diesem Gerät, wenn kein Fernseher da ist</span></label>
+    {on ? <p class="okl"><Icon n="check" /> Der Fernseher ist verbunden.</p> : <><p>Öffne auf dem Fernseher oder Laptop <b class="addr">{location.host + PATH.replace(/\/$/, '')}</b>, tippe auf „Fernseher“ und gib <b class="codeb">{G.code}</b> ein.</p><p class="hint">Vom iPad oder Mac kommt das Bild per AirPlay auf einen Apple TV.</p><Btn kind="paper" onClick={copy}>Link kopieren</Btn></>}
+    <h3>Ton</h3>
+    {on && <Seg label="Der Ton kommt vom" value={out} onPick={v => g.setMeta({ out: v })} options={[['tv', 'Fernseher'], ['host', 'Dieses Gerät']]} />}
+    {tvOut ? g.tvSound() ? <p class="okl"><Icon n="check" /> Der Fernseher spielt die Musik.</p> : <p class="note">Klick einmal auf den Fernseher (Maus oder Fernbedienung), dann gibt er den Ton frei.</p>
+      : <><p class="hint">Die Musik kommt aus diesem Gerät. Eine Box verbindest du wie sonst auch, über Bluetooth oder AirPlay.</p>
+        <div class="row"><Btn kind="paper" onClick={run}>Ton testen</Btn>{mu.canAirPlay() && <Btn kind="paper" onClick={mu.airPlay}><Icon n="air" /> AirPlay</Btn>}</div>
+        {test === 'ok' ? <p class="okl"><Icon n="check" /> Der Ton läuft. Nichts gehört? Dann ist es nur zu leise.</p> : test === 'err' ? <NoSound /> : null}
+        <label class="switch"><input type="checkbox" checked={sfx.on} onChange={e => { sfxSet(e.target.checked); sfxUnlock(); change(); }} /><i /><span>Spielgeräusche</span></label></>}
   </div>;
 }
+/* ---------- Einstellungen: je eine Frage pro Blatt ---------- */
+const span = dec => { const d = dec.slice().sort((a, b) => a - b), row = d.every((x, i) => !i || x === d[i - 1] + 10); return d.length === DECADES.length ? 'Alle Jahrzehnte' : d.length === 1 ? 'Nur ' + decName(d[0]) : row ? decName(d[0]) + ' bis ' + decName(d[d.length - 1]) : liste(d.map(decName)); };
+const LVL = { 1: 'Große Hits, die fast jeder kennt. Antworten zum Antippen.', 2: 'Auch Songs, die nicht jeder parat hat. Antworten zum Antippen.', 3: 'Alle 1.248 Songs. Titel und Interpret schreibt ihr selbst.' };
+const mins = (n = g.cfg().len) => minutes(n, g.cfg().slow, g.cfg().lvl);
+const Len = ({ close }) => <Opts label="Länge" value={g.cfg().len} onPick={v => { g.setCfg({ len: v }); close(); }} options={LENGTHS.map(n => [n, n + ' Runden', 'Etwa ' + dauer(mins(n))])} />;
+const Slow = ({ close }) => <Opts label="Tempo" value={g.cfg().slow ? 1 : 0} onPick={v => { g.setCfg({ slow: v }); close(); }} options={[[1, 'Gemütlich', 'Du tippst weiter, wenn alle so weit sind. Viel Zeit zum Hören, Raten und Mitsingen.'], [0, 'Zügig', 'Läuft von allein durch, mit kürzeren Zeiten.']]} />;
+const Lvl = ({ close }) => <Opts label="Schwierigkeit" value={g.cfg().lvl} onPick={v => { g.setCfg({ lvl: v }); close(); }} options={[1, 2, 3].map(k => [k, LEVELS[k], LVL[k]])} />;
+function Dec({ close }) {
+  const c = g.cfg(), pick = d => { const s = c.dec.includes(d) ? c.dec.filter(x => x !== d) : [...c.dec, d].sort((a, b) => a - b); if (s.length) g.setCfg({ dec: s }); else toast('Ein Jahrzehnt muss dabei sein.'); };
+  return <><Chips label="Jahrzehnte" multi value={c.dec} onPick={pick} options={DECADES.map(d => [d, decName(d)])} /><p class="hint">Wählt alles, was ihr kennt. Nie kommt zweimal hintereinander dasselbe Jahrzehnt.</p><Btn onClick={close}>Fertig</Btn></>;
+}
+function Games({ close }) {
+  const c = g.cfg(), flip = k => { const off = c.off.includes(k) ? c.off.filter(x => x !== k) : [...c.off, k]; if (off.length < ALL.length) g.setCfg({ off }); else { toast('Ein Minispiel muss dabei sein.'); change(); } };
+  return <><div class="rows">{ALL.map(k => <label class="switch gsw" key={k}><input type="checkbox" checked={!c.off.includes(k)} onChange={() => flip(k)} /><span><b>{GAMES[k].name}</b><small>{GAMES[k].rule}{GAMES[k].min ? ` Ab ${GAMES[k].min === 2 ? 'zwei' : 'drei'} Leuten.` : ''}</small></span><i /></label>)}</div><Btn onClick={close}>Fertig</Btn></>;
+}
+const PANEL = { menu: [() => 'Raum ' + G.code, Menu], me: ['Das bist du', Me], people: ['Mitspieler', People], rules: ['So geht’s', () => <Rules all />], invite: ['Leute dazuholen', Invite], sound: ['Fernseher und Ton', Sound], len: ['Wie lange?', Len], slow: ['Welches Tempo?', Slow], lvl: ['Wie schwer?', Lvl], dec: ['Aus welcher Zeit?', Dec], games: ['Welche Minispiele?', Games] };
+const Panel = ({ k, to }) => { const [t, C] = PANEL[k], close = () => to(''); return <Sheet title={typeof t === 'function' ? t() : t} onClose={close}><C close={close} to={to} /></Sheet>; };
 /* In Apps vom Home-Bildschirm verstummt auf manchen iPhones der Ton, bis man sie neu startet. In Safari läuft er. */
 export const NoSound = ({ short }) => isApp() && isIos ? <div class="note"><p>{!short && <b>Es kommt kein Ton. </b>}Das ist ein bekannter Fehler bei Apps vom Home-Bildschirm. Schließ die App ganz und öffne sie neu. Hilft das nicht, spiel in Safari weiter, dein Platz bleibt erhalten.</p><a class="btn ink" href={safariUrl(G.code ? g.moveUrl() : location.origin + PATH)}>In Safari weiterspielen</a></div>
   : <div class="note"><p>{!short && <b>Es kommt kein Ton. </b>}Prüf Lautstärke, Stummschalter und Internet und lade die Seite notfalls neu. Dein Platz im Spiel bleibt erhalten.</p></div>;
@@ -221,43 +250,33 @@ function Help() {
 }
 
 /* ---------- Lobby ---------- */
-const Crowd = ({ list }) => <div class="crowd">{list.map(([id, p]) => <span class={'cw' + (p.on === false ? ' dim' : '')} key={id}><Token p={p} cls="pop-in" /><small>{id === pid ? 'Du' : p.name}</small></span>)}</div>;
-const span = dec => { const d = dec.slice().sort((a, b) => a - b), row = d.every((x, i) => !i || x === d[i - 1] + 10); return d.length === 1 ? 'nur ' + decName(d[0]) : row ? decName(d[0]) + ' bis ' + decName(d[d.length - 1]) : liste(d.map(decName)); };
-const LVL = { 1: 'Große Hits, die fast jeder kennt. Antworten zum Antippen.', 2: 'Auch Songs, die nicht jeder parat hat. Antworten zum Antippen.', 3: 'Alle 1.248 Songs. Titel und Interpret tippt ihr selbst.' };
-function Settings() {
-  const c = g.cfg(), pick = d => { const s = c.dec.includes(d) ? c.dec.filter(x => x !== d) : [...c.dec, d].sort((a, b) => a - b); if (s.length) g.setCfg({ dec: s }); else toast('Ein Jahrzehnt muss dabei sein.'); };
-  const game = k => { const off = c.off.includes(k) ? c.off.filter(x => x !== k) : [...c.off, k]; if (off.length < ALL.length) g.setCfg({ off }); else toast('Ein Minispiel muss dabei sein.'); };
-  return <section class="card set"><h2>Spiel einstellen</h2>
-    <p class="lbl">Aus welcher Zeit?</p><Chips label="Jahrzehnte" multi value={c.dec} onPick={pick} options={DECADES.map(d => [d, decName(d)])} />
-    <p class="lbl">Wie schwer?</p><Seg label="Schwierigkeit" value={c.lvl} onPick={v => g.setCfg({ lvl: v })} options={[1, 2, 3].map(k => [k, LEVELS[k]])} /><p class="hint">{LVL[c.lvl]}</p>
-    <p class="lbl">Wie lange?</p><Seg label="Länge" value={c.len} onPick={v => g.setCfg({ len: v })} options={[[5, 'Kurz'], [7, 'Normal'], [11, 'Lang']]} /><p class="hint">{c.len} Runden, ungefähr {minutes(c.len, c.slow, c.lvl)} Minuten. Danach könnt ihr verlängern.</p>
-    <p class="lbl">Wie schnell?</p><Seg label="Tempo" value={c.slow ? 1 : 0} onPick={v => g.setCfg({ slow: v })} options={[[0, 'Zügig'], [1, 'Gemütlich']]} /><p class="hint">{c.slow ? 'Mehr Zeit zum Überlegen und Mitsingen. Nach jeder Runde tippst du auf Weiter.' : 'Das Spiel läuft von allein durch. Anhalten geht jederzeit.'}</p>
-    <p class="lbl">Minispiele</p><Chips label="Minispiele" multi value={ALL.filter(k => !c.off.includes(k))} onPick={game} options={ALL.map(k => [k, GAMES[k].name])} /><p class="hint">Duell geht ab zwei, Mikro frei ab drei Leuten.</p>
-  </section>;
-}
-function Fav() {
-  const p = g.me(); if (!p) return null;
-  return <section class="card"><h2>Deine Musikzeit?</h2><p>Tipp an, was du am besten kennst. Spätestens jede dritte Runde kommt ein Jahr, das eurer Truppe liegt.</p>
-    <Chips label="Deine Musikzeit" value={p.fav || 0} onPick={d => g.setFav(d)} options={[...DECADES.map(d => [d, decName(d)]), [0, 'Egal']]} /></section>;
-}
+const Crowd = ({ list, onMe }) => <div class="crowd">{list.map(([id, p]) => { const C = id === pid && onMe ? 'button' : 'span'; return <C class={'cw' + (p.on === false ? ' dim' : '')} key={id} {...(C === 'button' ? { type: 'button', onClick: onMe, 'aria-label': 'Name und Figur ändern' } : {})}><Token p={p} cls="pop-in" /><small>{id === pid ? 'Du' : p.name}</small></C>; })}</div>;
+const FavPick = () => { const p = g.me() || {}; return <Chips label="Deine Musikzeit" value={p.fav || 0} onPick={d => g.setFav(d)} options={[...DECADES.map(d => [d, decName(d)]), [0, 'Egal']]} />; };
 function Lobby() {
-  const y = useLobbyYear(), ps = g.players(), m = g.meta(), c = g.cfg(), [sheet, setSheet] = useState('');
+  const y = useLobbyYear(), ps = g.players(), m = g.meta(), c = g.cfg(), [sheet, setSheet] = useState(''), open = k => () => setSheet(k);
   const n = ps.length, first = useRef(true), cnt = useRef(n), auto = useRef(m.out === 'tv');
   useEffect(() => { if (!first.current && n > cnt.current && G.isHost && !g.tvOn()) play.join(n); first.current = false; cnt.current = n; }, [n]);
   /* Ein freigeschalteter Fernseher übernimmt den Ton von selbst, umschalten geht jederzeit */
   useEffect(() => { if (G.isHost && g.tvSound() && !auto.current) { auto.current = true; if (m.out !== 'tv') { g.setMeta({ out: 'tv' }); toast('Der Ton kommt jetzt vom Fernseher.', 4000); } } }, [g.tvSound()]);
   const head = <Head sheet={sheet} setSheet={setSheet} />;
   if (!G.isHost) return <Frame y={y} head={head}>
-    <div class="hello"><Token p={g.me()} cls="xl pop-in" /><h1>Du bist dabei, {g.me().name}.</h1><p>Gleich geht es los: {c.len} Runden, {span(c.dec)}, {LEVELS[c.lvl]}.</p></div>
-    <Crowd list={ps} /><Fav />
+    <div class="hello"><button type="button" aria-label="Name und Figur ändern" onClick={open('me')}><Token p={g.me()} cls="xl pop-in" /></button><h1>Du bist dabei, {g.me().name}.</h1><p>{g.hostName()} startet gleich.</p></div>
+    <Crowd list={ps} />
+    <section class="card"><h2>Deine Musikzeit?</h2><FavPick /><p class="hint">Solche Jahre kommen dann öfter.</p></section>
     <section class="card"><h2>So geht’s</h2><Rules /></section>
   </Frame>;
-  return <Frame y={y} head={head} dock={<div class="dk"><p class="dks">{n === 0 ? 'Noch ist niemand da.' : n === 1 ? '1 Person ist dabei.' : `${n} Leute sind dabei.`}</p><Btn disabled={!n} onClick={() => { sfxUnlock(); mu.unlockAudio(); if (g.iPlay()) mu.alive().then(ok => { if (!ok && G.room && g.iPlay()) { M.help = 'tot'; g.pause(); change(); } }); g.startGame(); scrollTo(0, 0); }}>Spiel starten</Btn></div>}>
-    <section class="card"><Invite /></section>
-    {n > 0 && <Crowd list={ps} />}
-    <Settings /><Fav />
-    <section class="card"><h2>Musik</h2><Music /></section>
-    <section class="card"><h2>Fernseher</h2><TvHelp /></section>
+  const start = () => { sfxUnlock(); mu.unlockAudio(); if (g.iPlay()) mu.alive().then(ok => { if (!ok && G.room && g.iPlay()) { M.help = 'tot'; g.pause(); change(); } }); g.startGame(); scrollTo(0, 0); };
+  return <Frame y={y} head={head} cls="lob" dock={<div class="dk"><p class="dks">{n === 0 ? 'Noch ist niemand da.' : n === 1 ? g.me() ? 'Bisher bist nur du dabei.' : 'Eine Person ist dabei.' : `${n} Leute sind dabei.`}</p><Btn disabled={!n} onClick={start}>Spiel starten</Btn></div>}>
+    <div class="col"><section class="card"><Invite /></section>{n > 0 && <Crowd list={ps} onMe={open('me')} />}</div>
+    <section class="card rows">
+      <Row label="Länge" value={`${c.len} Runden, ${mins()} Min.`} onClick={open('len')} />
+      <Row label="Tempo" value={TEMPO[c.slow ? 1 : 0]} onClick={open('slow')} />
+      <Row label="Musik" value={span(c.dec)} onClick={open('dec')} />
+      <Row label="Schwierigkeit" value={LEVELS[c.lvl]} onClick={open('lvl')} />
+      <Row label="Minispiele" value={c.off.length ? `${ALL.length - c.off.length} von ${ALL.length}` : 'Alle sechs'} onClick={open('games')} />
+      <Row label="Fernseher und Ton" value={g.tvOn() ? 'Verbunden' : ''} onClick={open('sound')} />
+      {!g.me() && <Row label="Du leitest nur" value="Mitspielen" onClick={() => g.joinIn(true)} />}
+    </section>
   </Frame>;
 }
 
@@ -265,9 +284,9 @@ function Lobby() {
 function Final() {
   const pls = g.places(), win = pls.filter(x => x.place === 1), mine = pls.find(x => x.id === pid), aw = g.awards(), y = useLobbyYear(8000), [sheet, setSheet] = useState(''), songs = g.hist().slice(0, g.N() + 1).flatMap(q => q.s).filter((x, i, a) => a.indexOf(x) === i);
   useEffect(() => { if (G.first) return; const t = setTimeout(() => { if (G.isHost && !g.tvOn()) { play.fanfare(); } if (win.some(x => x.id === pid) || !g.tvOn()) fx.sides(70); }, g.tvOn() ? 5000 : 500); return () => clearTimeout(t); }, []);
-  return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} dock={G.isHost && <div class="dk"><div class="dkr"><Btn kind="glass" onClick={g.backToLobby}>Neues Spiel</Btn><Btn onClick={() => { sfxUnlock(); mu.unlockAudio(); g.extend(4); }}>Noch 4 Runden</Btn></div></div>}>
+  return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} dock={G.isHost && <div class="dk"><div class="dkr"><Btn kind="glass" onClick={() => { sfxUnlock(); mu.unlockAudio(); g.extend(MORE); }}>Noch {MORE} Runden</Btn><Btn onClick={g.backToLobby}>Neues Spiel</Btn></div></div>}>
     <section class="card fin">{win.length > 0 && <><span class="toks">{win.slice(0, 3).map(x => <Token key={x.id} p={x.p} cls="xl pop-in" />)}</span><h1>{win.some(x => x.id === pid) && win.length === 1 ? 'Du gewinnst!' : `${liste(win.map(x => x.p.name))} ${win.length > 1 ? 'gewinnen' : 'gewinnt'}!`}</h1><p>{punkte(win[0].p.score)}{mine && mine.place > 1 ? `. Du bist auf Platz ${mine.place}.` : ''}</p></>}</section>
-    <section class="card board"><ol>{pls.map(x => <li key={x.id} class={x.id === pid ? 'me' : ''}><b>{x.place}</b><Token p={x.p} /><span><strong>{x.p.name}</strong></span><i>{fp(x.p.score)}</i></li>)}</ol></section>
+    <section class="card board"><ol>{pls.map(x => <li key={x.id} class={x.id === pid ? 'me' : ''}><b>{x.place}</b><Token p={x.p} /><span><strong>{x.id === pid ? 'Du' : x.p.name}</strong></span><i>{fp(x.p.score)}</i></li>)}</ol></section>
     {aw.length > 0 && <section class="card"><h2>Auszeichnungen</h2><ul class="aw">{aw.slice(0, 4).map(a => <li key={a.k}><span class="toks">{a.who.map(z => <Token key={z.id} p={z.p} />)}</span><span><strong>{a.name}</strong><small>{liste(a.who.map(z => z.p.name))}: {a.txt}</small></span></li>)}</ul></section>}
     {songs.length > 0 && <section class="card sgs"><h2>Die Songs des Abends</h2><ul>{songs.map(id => { const s = BYID[id]; return <li key={id}><Sleeve n="" st="r" cv={g.cover(id)} /><span><strong>{shortTitle(s.t)}</strong><small>{fullArtist(s.a)}, {s.y}</small><p class="lks"><a href={mu.appleLink(s)} target="_blank" rel="noopener">Apple Music</a><a href={mu.spotifyLink(s)} target="_blank" rel="noopener">Spotify</a></p></span></li>; })}</ul></section>}
   </Frame>;

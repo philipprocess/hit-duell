@@ -21,8 +21,9 @@ export function toast(msg, ms = 2800) { G.toast = msg; change(); clearTimeout(to
 export const now = () => store ? store.serverNow() : Date.now();
 
 /* ---------- Einstellungen ---------- */
-export const CFG0 = { dec: [1980, 1990, 2000, 2010, 2020], lvl: 1, len: 7, slow: 0, off: [] };
-const clean = c => ({ ...CFG0, ...c, dec: Array.isArray(c && c.dec) && c.dec.length ? c.dec : CFG0.dec, off: Array.isArray(c && c.off) ? c.off : [] });
+export const CFG0 = { v: 2, dec: [1980, 1990, 2000, 2010, 2020], lvl: 1, len: 24, slow: 1, off: [] };
+/* Ältere gespeicherte Einstellungen behalten Jahrzehnte, Stufe und Minispiele, bekommen aber die neuen Längen und das ruhige Tempo */
+const clean = c => ({ ...CFG0, ...c, ...(c && c.v === 2 ? null : { v: 2, len: CFG0.len, slow: CFG0.slow }), dec: Array.isArray(c && c.dec) && c.dec.length ? c.dec : CFG0.dec, off: Array.isArray(c && c.off) ? c.off : [] });
 const parse = s => { try { return clean(JSON.parse(s)); } catch (e) { return clean({}); } };
 let cfgS = null, cfgV = null;
 export const cfg = () => { const s = at(G.room, 'meta', 'cfg') || ''; if (s !== cfgS) { cfgS = s; cfgV = parse(s); } return cfgV; };
@@ -53,13 +54,17 @@ export const missing = () => { const a = ans(); return expected().filter(id => o
 export const mineToDo = (sp = step()) => !!me() && !!sp && (!sp.who || sp.who.includes(pid));
 export const jokerOf = id => at(G.room, 'jk', id);
 export const jokerNow = id => jokerOf(id) === N();
+/* Ein Joker je Halbzeit */
+export const jokerFree = id => { const j = jokerOf(id), h = ru.halfOf(S().N || 0); return j == null || (h > 0 && N() >= h && j < h); };
+/* Ist nach dieser Runde Halbzeit? */
+export const halftime = (n = N()) => ru.halfOf(S().N || 0) === n + 1;
 export const factor = (id, n = N()) => { const j = jokerOf(id) === n, q = Q(n) || {}; return j && q.gold ? 3 : j || q.gold ? 2 : 1; };
 export const elapsed = () => { const s = S(); return (s.pz || now()) - (s.t0 || 0); };
 /* Welche Farbwelt gilt: geheime Jahre bleiben bis zur Auflösung neutral */
 export function worldYear() {
   const s = S(), q = Q(); if (!q) return 1985;
   if (q.g === 'finale') return 1; if (s.ph === 'intro' && !calm() && elapsed() < ru.REEL_MS) { const o = Q(N() - 1); return N() > 0 && o ? (o.y || BYID[o.s[o.s.length - 1]].y) : 0; }
-  if (q.g !== 'jahr') return q.y; if (s.ph === 'show') return BYID[step().song].y; if (s.ph === 'table') return BYID[q.s[1]].y; return 0;
+  if (q.g !== 'jahr') return q.y; if (s.ph === 'show') return BYID[step().song].y; if (s.ph === 'table') return BYID[q.s[q.s.length - 1]].y; return 0;
 }
 /* Plätze mit Gleichstand: 1, 1, 3 … */
 export function places(list = ranked()) { let place = 0, prev = null; return list.map(([id, p], i) => { if ((p.score || 0) !== prev) { place = i + 1; prev = p.score || 0; } return { id, p, place }; }); }
@@ -119,6 +124,12 @@ export async function joinRoom(c, name, av) {
   await store.update(c, { ['players/' + pid]: { name, av: av || '', c: old.c ?? freeColor(others), score: old.score || 0, on: true, joined: old.joined || Date.now(), fav: old.fav || +ls.get('hd-fav') || null } });
   enter(c);
 }
+/* Name und Figur ändern, auch mitten im Spiel */
+export const saveMe = ({ name, av }) => { ls.set('hd-name', name); ls.set('hd-av', av); return me() ? store.update(G.code, { ['players/' + pid + '/name']: name, ['players/' + pid + '/av']: av }) : null; };
+/* Der Admin kann mitspielen oder nur leiten */
+export const joinIn = v => store.update(G.code, { ['players/' + pid]: v ? { name: ls.get('hd-name') || 'Admin', av: ls.get('hd-av') || '', c: freeColor(G.room.players), score: 0, on: true, joined: Date.now(), fav: +ls.get('hd-fav') || null } : null });
+/* Wer das Spiel leitet, für Sätze wie „Anna startet gleich“ */
+export const hostName = () => { const p = G.room && at(G.room, 'players', meta().host); return p && p.name ? p.name : 'Der Admin'; };
 export const setFav = d => { ls.set('hd-fav', d || ''); return store.update(G.code, { ['players/' + pid + '/fav']: d || null }); };
 
 let unwatch = null, stopPres = null, stopTv = null, hostPres = null;
@@ -204,7 +215,7 @@ async function startRound(n, total, force) {
   const kind = force || (n >= total - 1 ? 'finale' : ru.nextGame(c)), q = ru.buildRound(c, kind), t = now();
   q.w = ru.makeReel(q, c); remember(q.s);
   const seen = hist().slice(0, n).some(x => x.g === kind);
-  await upd({ ['h/' + n]: q, ['an/' + n]: null, ['rs/' + n]: null, 'g/n': n, 'g/N': total, 'g/k': 0, 'g/ph': 'intro', 'g/t0': t, 'g/T': ru.introMs(q, seen), 'g/c': 0, 'g/sa': null, 'g/pz': null, 'g/sr': null, 'g/swap': force ? 1 : null, ...sound('', { st: 'stop' }) });
+  await upd({ ['h/' + n]: q, ['an/' + n]: null, ['rs/' + n]: null, 'g/n': n, 'g/N': total, 'g/k': 0, 'g/ph': 'intro', 'g/t0': t, 'g/T': ru.introMs(q, seen, cfg().slow), 'g/c': 0, 'g/pz': null, 'g/sr': null, 'g/swap': force ? 1 : null, ...sound('', { st: 'stop' }) });
 }
 export async function startGame() {
   const patch = { 'meta/status': 'play', 'meta/started': Date.now(), 'meta/hi': INST, h: null, an: null, rs: null, sm: null, jk: null, lk: null, g: null };
@@ -213,7 +224,7 @@ export async function startGame() {
 }
 const phase = (ph, T, x) => upd({ 'g/ph': ph, 'g/t0': now(), 'g/T': T, ...x });
 async function goStep(k) {
-  const q = Q(), sp = ru.stepOf(q, k, env()), id = sp.kind === 'rank' ? q.s[0] : sp.song, base = { 'g/k': k, 'g/c': 0, 'g/sa': null };
+  const q = Q(), sp = ru.stepOf(q, k, env()), id = sp.kind === 'rank' ? q.s[0] : sp.song, base = { 'g/k': k, 'g/c': 0 };
   E.all = 0; E.bad = 0;
   if (id) await phase('load', 0, { ...base, 'g/sr': null, ...sound(id, { st: 'play', ...(sp.cut ? { cut: sp.cut } : {}) }) });
   else await phase('ask', sp.T, { ...base, ...(sp.kind === 'sing' ? { 'g/snd/mu': 1 } : sp.kind === 'vote' ? { 'g/snd/mu': null } : {}) });
@@ -230,11 +241,19 @@ async function tick() {
     else if (s.ph === 'load') await loading(s, t);
     else if (s.ph === 'ask') await asking(s, q, t);
     else if (s.ph === 'show') { if (due) await after(); }
-    else if (s.ph === 'table') { if (due) await startRound(N() + 1, s.N); }
+    else if (s.ph === 'table') { if (due) await startRound(N() + 1, s.N); else if (!s.T) await interlude(s, t); }
   } catch (e) { console.error(e); } finally { E.busy = false; }
 }
 setInterval(tick, 120);
-const intro = () => Q().gold ? phase('gold', ru.GOLD_MS) : goStep(ru.firstStep(Q(), env()));
+const intro = () => Q().gold ? phase('gold', ru.goldMs(cfg().slow)) : goStep(ru.firstStep(Q(), env()));
+
+/* Wartet der Zwischenstand auf den Admin, läuft derselbe Song nicht endlos im Kreis: Danach kommen andere, die schon dran waren */
+const passed = [];
+async function interlude(s, t) {
+  const c = s.snd || {}, long = c.id && BYID[c.id].am ? 59000 : 29500; if (t - (c.at || 0) < long) return;
+  const all = [...new Set(hist().slice(0, N() + 1).flatMap(q => q.s))].filter(id => id !== c.id), fresh = all.filter(id => !passed.includes(id)), from = fresh.length ? fresh : all; if (!from.length) return;
+  const id = from[Math.floor(Math.random() * from.length)]; passed.push(id); if (passed.length > 40) passed.shift(); await upd(sound(id, { st: 'play', rf: 1 }));
+}
 
 /* Die Uhr startet erst, wenn die Musik wirklich läuft */
 async function loading(s, t) {
@@ -253,9 +272,10 @@ async function loading(s, t) {
 async function asking(s, q, t) {
   const sp = step(), e = t - s.t0, over = e >= s.T + (sp.who && !sp.who.length ? 0 : ru.GRACE);
   if (sp.kind === 'rank') { const c = Math.floor(e / sp.clip) % q.s.length; if (c !== (s.c || 0) && e < s.T) await upd({ 'g/c': c, ...sound(q.s[c], { st: 'play' }) }); }
-  const a = ans(), miss = missing(), some = expected(sp).length > 0, solved = sp.kind === 'duel' && sp.who.some(id => a[id] && sp.opts[a[id].v] === sp.song);
+  /* Alle fertig: kurz durchatmen, und im gemütlichen Tempo den Song erst noch ein Stück laufen lassen */
+  const a = ans(), miss = missing(), some = expected(sp).length > 0, slow = cfg().slow, solved = sp.kind === 'duel' && sp.who.some(id => a[id] && sp.opts[a[id].v] === sp.song);
   if (over) return resolve();
-  if (some && (!miss.length || solved) && Object.keys(a).length) { E.all = E.all || t; if (t - E.all >= (solved ? 250 : 800)) return resolve(); } else E.all = 0;
+  if (some && (!miss.length || solved) && Object.keys(a).length) { E.all = E.all || t; if (t - E.all >= (solved ? 400 : ru.settleMs(slow)) && e >= ru.hearMs(sp, slow)) return resolve(); } else E.all = 0;
 }
 async function resolve() {
   const n = N(), s = S(), k = s.k || 0, q = Q(), e = env(), sp = ru.stepOf(q, k, e), a = ans(), scores = {}; players().forEach(([id, p]) => { scores[id] = p.score || 0; });
@@ -282,7 +302,7 @@ async function finishRound() {
     let b = 0; Object.keys(rs).forEach(k => { const r = at(rs, k, id); if (r) b += r.p || 0; });
     const m = factor(id), t = (b + (x[id] || 0)) * m; patch['sm/' + n + '/' + id] = { b, x: x[id] || 0, m, t, o: p.score || 0, pl: old[id] }; if (t) patch['players/' + id + '/score'] = (p.score || 0) + t;
   });
-  await phase('table', cfg().slow ? 0 : ru.TABLE_MS, patch);
+  await phase('table', halftime(n) ? 0 : ru.tableMs(cfg().slow), patch);
 }
 
 /* ---------- Eingriffe des Admins ---------- */
@@ -291,10 +311,11 @@ const act = f => async (...a) => { for (let i = 0; E.busy && i < 40; i++) await 
 export const skip = act(async () => { const s = S(); if (s.pz) await unpause(); if (s.ph === 'intro') await intro(); else if (s.ph === 'gold') await goStep(ru.firstStep(Q(), env())); else if (s.ph === 'ask' || s.ph === 'load') await resolve(); else if (s.ph === 'show') await after(); else if (s.ph === 'table') await startRound(N() + 1, s.N); });
 const unpause = () => { const s = S(); return upd({ 'g/pz': null, 'g/t0': s.t0 + (now() - s.pz) }); };
 export const pause = act(() => S().pz ? unpause() : upd({ 'g/pz': now() }));
-/* Ein Song, den alle lieben: noch einmal ganz laufen lassen, das Spiel wartet so lange */
-export const singAlong = act(() => { const s = S(), sp = step(), id = s.ph === 'table' ? topSong() : sp.song || topSong(); return upd({ 'g/t0': now(), 'g/T': s.ph === 'table' && cfg().slow ? 0 : BYID[id].am ? 60500 : 30500, 'g/sa': 1, ...sound(id, { st: 'play', full: 1, rf: 1 }) }); });
-export const topSong = () => { const q = Q(); return q.s.slice().sort((a, b) => BYID[b].p - BYID[a].p)[0]; };
 export const retrySound = act(async () => { M.help = ''; G.tap = false; E.bad = 0; E.fails = 0; change(); const s = S(); if (s.pz) await unpause(); if (s.ph === 'load') await phase('load', 0, { 'g/sr': null, ...sound(s.snd.id, { st: 'play', ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); });
-export const finishNow = act(() => upd({ 'meta/status': 'final', 'g/ph': 'end', 'g/pz': null, ...sound('', { st: 'stop' }) }));
+/* Früher aufhören: Die nächste Runde wird das Finale */
+export const finaleNext = act(async () => { if (N() + 2 < S().N) await upd({ 'g/N': N() + 2 }); });
+/* Spiel beenden: zur Siegerehrung, oder zurück in die Lobby, wenn noch niemand Punkte hat */
+export const finishNow = act(() => ranked().some(([, x]) => x.score > 0) ? upd({ 'meta/status': 'final', 'g/ph': 'end', 'g/pz': null, ...sound('', { st: 'stop' }) }) : toLobby());
 export const extend = act(async m => { const n = hist().length; await upd({ 'meta/status': 'play', jk: null }); await startRound(n, n + m); });
-export const backToLobby = act(() => upd({ 'meta/status': 'lobby', h: null, an: null, rs: null, sm: null, jk: null, lk: null, g: null }));
+const toLobby = () => upd({ 'meta/status': 'lobby', h: null, an: null, rs: null, sm: null, jk: null, lk: null, g: null });
+export const backToLobby = act(toLobby);

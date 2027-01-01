@@ -1,14 +1,15 @@
 /* Minispiele: Auswahl von Jahr und Songs, Ablauf der Schritte, Wertung. Reine Rechenregeln ohne Anzeige. */
 import { BYID, SONGS, YEARS, judge, shortTitle, gnorm } from './songs.js';
 import { shuffle } from './util.js';
+import { RACE_MS } from './timing.js';
 
 export const GAMES = {
-  hit: { name: 'Hitparade', rule: 'Bring vier Songs in die richtige Reihenfolge. Nach oben kommt der mit den meisten Streams.', w: 3 },
-  blitz: { name: 'Blitzraten', rule: 'Drei Songs. Tipp die richtige Antwort an. Je schneller, desto mehr Punkte.', rule3: 'Drei Songs. Schreib Titel und Interpret auf, dann logg ein.', w: 3 },
-  jahr: { name: 'Zeitreise', rule: 'Aus welchem Jahr ist der Song? Je näher du liegst, desto mehr Punkte.', w: 2 },
-  mehr: { name: 'Mehr oder weniger', rule: 'Hat der neue Song mehr Streams als der davor? Wer richtig bleibt, bekommt jedes Mal mehr Punkte.', w: 2 },
+  hit: { name: 'Hitparade', rule: 'Vier Songs, welcher ist der größte Hit? Sortier sie nach ihren Spotify-Streams.', w: 3 },
+  blitz: { name: 'Blitzraten', rule: 'Drei Songs. Tipp an, welcher gerade läuft. Schnelle Antworten bringen mehr Punkte.', rule3: 'Drei Songs. Schreib auf, wie sie heißen und wer sie singt.', w: 3 },
+  jahr: { name: 'Zeitreise', rule: 'Drei Songs. Aus welchem Jahr sind sie? Je näher du liegst, desto mehr Punkte.', w: 2 },
+  mehr: { name: 'Mehr oder weniger', rule: 'Hat der neue Song mehr Streams als der davor? Jede richtige Antwort in Folge bringt mehr Punkte.', w: 2 },
   duell: { name: 'Duell', rule: 'Zwei treten gegeneinander an. Alle anderen setzen auf den Sieger.', rule2: 'Ihr zwei gegeneinander. Wer zuerst richtig tippt, holt den Song.', min: 2, w: 2 },
-  mic: { name: 'Mikro frei', rule: 'Die Musik stoppt, einer singt weiter. Die anderen stimmen ab.', min: 3, w: 1 },
+  mic: { name: 'Mikro frei', rule: 'Die Musik stoppt mitten im Song, einer singt weiter. Die anderen stimmen ab.', min: 3, w: 1 },
   finale: { name: 'Finale', rule: 'Ein letzter Song, nur wenige Sekunden lang. Setz so viele Punkte, wie du dich traust.' }
 };
 export const ruleOf = (g, lvl, n) => (g === 'blitz' && lvl === 3 && GAMES.blitz.rule3) || (g === 'duell' && n < 3 && GAMES.duell.rule2) || GAMES[g].rule;
@@ -80,7 +81,15 @@ export function buildRound(ctx, g) {
   else if (g === 'mehr') { y = pickYear(d, ctx, 6); a = spread(pool(y, ctx, 6), 6, GAP[ctx.lvl], chained); }
   else if (g === 'blitz') { y = pickYear(d, ctx, 3); a = shuffle(pool(y, ctx, 3).slice()).slice(0, 3); }
   else if (g === 'duell') { y = pickYear(d, ctx, 3); a = shuffle(pool(y, ctx, 3).slice()).slice(0, 3); const o = least(ctx.ids, ctx.dueled), p = o.length > 1 ? o : o.concat(least(ctx.ids.filter(i => !o.includes(i)), ctx.dueled)); q.a = p[0]; q.b = p[1]; }
-  else if (g === 'jahr') { const s1 = one(d), s2 = one(nextDecade(ctx, ctx.dec.length > 1 ? [decKey(s1.y)] : [])); a = [s1, s2]; for (let k = 0; k < 40 && a[1].id === s1.id; k++) a[1] = one(d); if (a[1].id === s1.id) a[1] = SONGS[s1.y].find(s => s.id !== s1.id); y = 0; }
+  else if (g === 'jahr') {
+    /* Drei Songs, möglichst aus drei verschiedenen Jahrzehnten */
+    a = [one(d)]; y = 0;
+    while (a.length < 3) {
+      const not = a.map(s => decKey(s.y)), fresh = s => !a.some(x => x.id === s.id); let s = null;
+      for (let k = 0; k < 40 && !s; k++) { const x = one(nextDecade(ctx, ctx.dec.length > not.length ? not : not.slice(-1))); if (x && fresh(x)) s = x; }
+      a.push(s || ctx.dec.flatMap(e => YEARS.filter(z => decKey(z) === e)).flatMap(z => SONGS[z]).find(fresh));
+    }
+  }
   else if (g === 'mic') { const s = one(d, x => x.f === 1 && x.k !== 'h' && x.k !== 'l'); y = s.y; a = [s]; }
   else { const s = one(d); y = s.y; a = [s]; }
   q.y = y; q.s = a.map(s => s.id);
@@ -90,9 +99,19 @@ export function buildRound(ctx, g) {
 }
 
 /* ---------- Ablauf der Schritte ---------- */
-export const REEL_MS = 3300, CARD_MS = 4500;
-export const introMs = (q, seen) => (q.g === 'finale' ? 9000 : 9600) + (seen ? 0 : 2000);
-export const GOLD_MS = 3000, TABLE_MS = 13000, GRACE = 700;
+export const REEL_MS = 4000, CARD_AT = REEL_MS + 900, GRACE = 700;
+/* Zwei Tempi. Gemütlich (slow): Jahr ziehen und Runde starten tippt der Admin an, die Fristen sind weit, und die Musik darf ausspielen.
+   Zügig: alles läuft von allein. 0 heißt: warten, bis der Admin weitertippt. */
+export const introMs = (q, seen, slow) => slow ? 0 : CARD_AT + (q.g === 'finale' ? 9000 : seen ? 7500 : 10500);
+export const goldMs = slow => slow ? 5200 : 3600;
+export const tableMs = slow => slow ? 0 : 17000;
+/* Sind alle fertig, bleibt ein Moment bis zur Auflösung. Gemütlich läuft jeder Song vorher mindestens so lange. */
+export const settleMs = slow => slow ? 2000 : 900;
+export const hearMs = (sp, slow) => !slow || sp.cut ? 0 : ['ask', 'text', 'year'].includes(sp.kind) ? 10000 : sp.kind === 'more' ? 5000 : 0;
+/* Spiellängen am Maßstab von Mario Party: gemütlich etwa 30, 60 und 90 Minuten */
+export const LENGTHS = [12, 24, 36], MORE = 6;
+/* Nach so vielen Runden ist Halbzeit: Pause und ein neuer Joker für alle */
+export const halfOf = N => N >= 10 ? Math.floor(N / 2) : 0;
 /* Welches Jahr das Zählwerk nach e Millisekunden zeigt: erst schnell, dann immer langsamer */
 export const reelAt = (w, e) => e >= REEL_MS ? -1 : Math.floor(w.length * Math.pow(Math.max(0, e) / REEL_MS, 1 / 2.1));
 export function makeReel(q, ctx) {
@@ -102,21 +121,23 @@ export function makeReel(q, ctx) {
   for (let i = 0; i < 15; i++) { let y; for (let k = 0; k < 9; k++) { y = pick(ys); if (y !== w[i - 1]) break; } w.push(y); }
   const near = other.length ? other : ys; w.push(pick(near), pick(near)); return w.join(',');
 }
-/* e: lvl, slow (Entspannt), n Mitspieler, ids */
+/* e: lvl, slow (gemütlich), n Mitspieler, ids */
 export function stepOf(q, k, e) {
-  const f = e.slow ? 1.6 : 1, sing = e.slow ? 9000 : 0, others = (...x) => e.ids.filter(i => !x.includes(i));
+  const t = (quick, slow) => e.slow ? slow : quick, others = (...x) => e.ids.filter(i => !x.includes(i));
   switch (q.g) {
-    case 'hit': return { kind: 'rank', clips: q.s, clip: 7000 * f, T: 28000 * f + 12000, show: 11500 };
-    case 'blitz': return { kind: e.lvl === 3 ? 'text' : 'ask', song: q.s[k], opts: q.o[k], n: 3, T: (e.lvl === 3 ? 30000 : 14000) * f, show: 5400 + sing };
-    case 'jahr': return { kind: 'year', song: q.s[k], n: 2, T: 20000 * f, show: 6800 + sing };
-    case 'mehr': return { kind: 'more', prev: q.s[k], song: q.s[k + 1], n: 5, T: 10000 * f, show: 4000 + sing / 3 };
-    case 'duell': return k === 0 ? { kind: 'bet', who: others(q.a, q.b), T: 11000, show: 0 } : { kind: 'duel', song: q.s[k - 1], opts: q.o[k - 1], who: [q.a, q.b], n: 3, T: 13000 * f, show: 4300 + sing / 2 };
-    case 'mic': return [{ kind: 'dare', T: 12000, show: 0 }, { kind: 'listen', song: q.s[0], who: [], T: 13000, show: 0 }, { kind: 'sing', who: [], T: 9500, show: 0 }, { kind: 'vote', who: others(q.a), T: 10000, show: 5600 }][k];
-    default: return k === 0 ? { kind: 'stake', T: 18000, show: 0 } : { kind: 'ask', fin: true, song: q.s[0], opts: q.o[0], n: 1, cut: CUT[e.lvl], T: 17000 * f, show: 3800 + FIN_STEP * Math.min(12, e.n) + 2600 };
+    case 'hit': return { kind: 'rank', clips: q.s, clip: t(9000, 14000), T: t(54000, 90000), show: RACE_MS + t(8000, 20000) };
+    case 'blitz': return { kind: e.lvl === 3 ? 'text' : 'ask', song: q.s[k], opts: q.o[k], n: 3, T: e.lvl === 3 ? t(42000, 75000) : t(20000, 45000), fast: t(16000, 25000), show: t(12000, 24000) };
+    case 'jahr': return { kind: 'year', song: q.s[k], n: q.s.length, T: t(28000, 50000), show: t(12000, 24000) };
+    case 'mehr': return { kind: 'more', prev: q.s[k], song: q.s[k + 1], n: 5, T: t(14000, 30000), show: t(6500, 11000) };
+    case 'duell': return k === 0 ? { kind: 'bet', who: others(q.a, q.b), T: t(15000, 30000), show: 0 } : { kind: 'duel', song: q.s[k - 1], opts: q.o[k - 1], who: [q.a, q.b], n: 3, T: t(18000, 30000), show: t(8000, 18000) };
+    case 'mic': return [{ kind: 'dare', T: t(15000, 30000), show: 0 }, { kind: 'listen', song: q.s[0], who: [], T: t(13000, 15000), show: 0 }, { kind: 'sing', who: [], T: t(10000, 12000), show: 0 }, { kind: 'vote', who: others(q.a), T: t(14000, 25000), show: t(8000, 14000) }][k];
+    default: return k === 0 ? { kind: 'stake', T: t(25000, 45000), show: 0 } : { kind: 'ask', fin: true, song: q.s[0], opts: q.o[0], n: 1, cut: CUT[e.lvl], T: t(22000, 35000), show: FIN_AT + finStep(e.n) * e.n + t(7000, 10000) };
   }
 }
 /* So viele Sekunden Musik gibt es im Finale */
-export const CUT = [0, 3, 2, 2], FIN_STEP = 950;
+export const CUT = [0, 3, 2, 2], FIN_AT = 2100;
+/* Abstand, in dem die Ergebnisse im Finale aufgedeckt werden. Ab elf Leuten etwas dichter, damit es nicht zäh wird. */
+export const finStep = n => Math.min(1300, 13000 / Math.max(1, n));
 /* Richtige Wette im Duell, die Hälfte bei unentschieden */
 export const BET = 150;
 export const firstStep = (q, e) => q.g === 'duell' && e.n < 3 ? 1 : 0;
@@ -127,7 +148,7 @@ export function nextStep(q, k, rs) {
   switch (q.g) {
     case 'hit': return -1;
     case 'blitz': return k < 2 ? k + 1 : -1;
-    case 'jahr': return k < 1 ? 1 : -1;
+    case 'jahr': return k < q.s.length - 1 ? k + 1 : -1;
     case 'mehr': return k < 4 ? k + 1 : -1;
     case 'duell': { if (k === 0) return 1; const w = duelWins(q, rs); return k >= 3 || w[q.a] > 1 || w[q.b] > 1 ? -1 : k + 1; }
     case 'mic': return k < 3 ? k + 1 : -1;
@@ -136,14 +157,14 @@ export function nextStep(q, k, rs) {
 }
 
 /* ---------- Wertung ---------- */
-export const YEAR_PTS = [150, 120, 95, 75, 55, 40, 30, 20];
+export const YEAR_PTS = [100, 80, 65, 50, 40, 30, 20, 10];
 export const orderOf = ids => ids.map((_, i) => i).sort((a, b) => BYID[ids[b]].p - BYID[ids[a]].p);
 const five = n => Math.round(n / 5) * 5;
 /* an: Antworten { id: { v, t } }, ergibt { id: { p Punkte, ok, d Aufschlüsselung } } */
 export function judgeStep(q, k, sp, an, e, rs, scores) {
   const out = {}, ids = sp.who || e.ids, put = (id, p, ok, d) => { out[id] = { p, ok: ok ? 1 : 0 }; if (d !== undefined) out[id].d = d; };
   if (sp.kind === 'rank') { const ord = orderOf(q.s); ids.forEach(id => { const v = an[id] ? String(an[id].v).split(',').map(Number) : []; let p = 0, d = ''; ord.forEach((x, i) => { const at = v.indexOf(x), c = at === i ? 2 : at >= 0 && Math.abs(at - i) === 1 ? 1 : 0; d += c; p += c === 2 ? 60 : c === 1 ? 20 : 0; }); if (d === '2222') p += 60; put(id, v.length ? p : 0, d === '2222', v.length ? d : '0000'); }); }
-  else if (sp.kind === 'ask') ids.forEach(id => { const a = an[id], ok = a && sp.opts[a.v] === sp.song; if (sp.fin) { const s = (rs && rs[0] && rs[0][id] && rs[0][id].d) || 0; put(id, ok ? s : -s, ok, s); } else put(id, ok ? 50 + five(50 * Math.max(0, 1 - a.t / sp.T)) : 0, ok, a ? undefined : 'x'); });
+  else if (sp.kind === 'ask') ids.forEach(id => { const a = an[id], ok = a && sp.opts[a.v] === sp.song; if (sp.fin) { const s = (rs && rs[0] && rs[0][id] && rs[0][id].d) || 0; put(id, ok ? s : -s, ok, s); } else put(id, ok ? 50 + five(50 * Math.max(0, 1 - a.t / sp.fast)) : 0, ok, a ? undefined : 'x'); });
   else if (sp.kind === 'text') ids.forEach(id => { const r = judge(an[id] && an[id].v, BYID[sp.song]); put(id, 50 * (r.t + r.a), r.t && r.a, '' + r.t + r.a); });
   else if (sp.kind === 'year') ids.forEach(id => { const a = an[id], df = a ? Math.abs(a.v - BYID[sp.song].y) : 99; put(id, YEAR_PTS[df] || 0, df === 0, df); });
   else if (sp.kind === 'more') { const up = BYID[sp.song].p > BYID[sp.prev].p ? 1 : 0; ids.forEach(id => { const ok = an[id] && an[id].v === up; let n = 0; for (let j = k - 1; j >= 0 && rs && rs[j] && rs[j][id] && rs[j][id].ok; j--) n++; put(id, ok ? 20 * (n + 1) : 0, ok, ok ? n + 1 : 0); }); }
@@ -162,4 +183,4 @@ export function extras(q, rs, ids) {
   return out;
 }
 /* Ungefähre Dauer in Minuten */
-export const minutes = (rounds, slow, lvl) => Math.round((rounds - 1) * (slow ? 2.1 : 1.4) * (lvl === 3 ? 1.15 : 1) + 1.3);
+export const minutes = (rounds, slow, lvl) => Math.round(((rounds - 1) * (slow ? 2.5 : 1.8) * (lvl === 3 ? 1.15 : 1) + 2) / 5) * 5;

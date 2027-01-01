@@ -72,8 +72,8 @@ function el() {
   audio = document.createElement('audio'); audio.preload = 'auto'; audio.setAttribute('playsinline', ''); audio.setAttribute('x-webkit-airplay', 'allow'); audio.style.display = 'none'; document.body.appendChild(audio);
   audio.addEventListener('ended', () => {
     const c = cmd; if (!c || !c.live) return; if (c.cut) { set('ended'); return; }
-    /* Erst die andere Stelle des Songs, dann wieder von vorn. Beim Mitsingen ist nach einem Durchgang Schluss. */
-    c.i = (c.i + 1) % c.list.length; if (c.full && c.i === 0) { set('ended'); return; }
+    /* Erst die andere Stelle des Songs, dann wieder von vorn */
+    c.i = (c.i + 1) % c.list.length;
     if (audio.src !== c.list[c.i]) audio.src = c.list[c.i]; try { audio.currentTime = 0; } catch (e) {} const p = audio.play(); if (p && p.catch) p.catch(() => {});
   });
   audio.addEventListener('error', () => { if (cmd && cmd.live) again('Datei'); });
@@ -86,8 +86,14 @@ const report = s => { if (cmd && !cmd.said) { cmd.said = true; if (G.room && S()
 function label() { try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Hit-Duell', artist: 'Ohren auf', artwork: [{ src: new URL('icon-512.png', document.baseURI).href, sizes: '512x512', type: 'image/png' }] }); } catch (e) {} }
 function quiet() { clearInterval(watch); clearTimeout(cutT); clearInterval(fade); try { el().volume = 1; } catch (e) {} }
 
+/* Weicher Übergang zum nächsten Song, wo der Browser die Lautstärke ändern lässt (iPhones erlauben das nicht) */
+async function soften() {
+  const a = audio; if (!a || a.paused || a.muted) return; try { a.volume = .8; if (a.volume > .95) return; for (let v = .65; v > 0; v -= .15) { await sleep(55); a.volume = v; } } catch (e) {}
+}
 async function run(c, from = 0) {
-  quiet(); cmd = { ...c, live: false, said: false }; tries = 0; M.id = c.id; set('loading'); const mine = cmd;
+  const soft = cmd && cmd.live && !from; clearInterval(watch); clearTimeout(cutT); clearInterval(fade);
+  cmd = { ...c, live: false, said: false }; tries = 0; M.id = c.id; set('loading'); const mine = cmd;
+  if (soft) { await soften(); if (cmd !== mine) return; if (audio) audio.pause(); } quiet();
   let t; try { t = await track(BYID[c.id].dz, c.re); } catch (e) { if (cmd === mine) { set('error'); report('net'); } return; }
   if (cmd === mine) start(t, from);
 }

@@ -8,10 +8,12 @@
 .act{background:var(--pop);color:var(--pi);font-weight:820;font-size:19px;padding:11px 20px;border-radius:9px;box-shadow:0 5px 0 var(--deep);white-space:nowrap;cursor:pointer}
 .actw{position:relative;display:block}.act2{position:absolute;right:4px;top:100%;margin-top:14px;font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 
-.s-play:not(.s-intro) .pat{opacity:.55}.k-jahr .pat,.k-finale .pat{opacity:1!important}
+/* Während gespielt wird, tritt das Muster zurück */
+.s-play:not(.s-intro) .pat{opacity:.24}.k-jahr.ph-load .pat,.k-jahr.ph-ask .pat{opacity:.7!important}.k-finale .pat{opacity:.6!important}.s-intro .pat{opacity:1!important}
+.nx{position:absolute;font-weight:700;font-size:24px;line-height:1.15;text-align:center}.nxt{left:60px;right:60px;bottom:34px}.nxi{right:56px;top:42px}
 
 /* Publikum */
-.aud{position:absolute;left:40px;right:40px;bottom:0;height:118px;display:flex;align-items:flex-end;justify-content:center;gap:calc(var(--t)*.34);z-index:2}
+.aud{position:absolute;left:40px;right:40px;bottom:12px;height:112px;display:flex;align-items:flex-end;justify-content:center;gap:calc(var(--t)*.34);z-index:2}
 .aud .a{--s:var(--t);display:grid;justify-items:center;gap:8px;padding-bottom:13px;transform:translateY(8px);transition:transform .45s cubic-bezier(.3,1.7,.5,1)}
 .aud .tok{--s:var(--t);animation:popin .5s cubic-bezier(.3,1.4,.5,1) both}
 .aud small{font-weight:750;font-size:17px;line-height:1;max-width:calc(var(--t)*1.55);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-bottom:2px}
@@ -80,7 +82,7 @@
 .pods{position:absolute;left:40px;bottom:0;width:740px;height:530px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:end;overflow:hidden}
 .pd{display:grid;justify-items:center;gap:12px;transform:translateY(105%);transition:transform .8s cubic-bezier(.25,1.25,.4,1);min-width:0}.pd.in{transform:none}
 .pd .tok{--s:96px}.pd.p1 .tok{--s:132px}
-.pd>strong{font-weight:880;font-stretch:104%;font-size:31px;line-height:1.05;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pd.p1>strong{font-size:40px}
+.pd .pdn{width:230px;text-align:center}
 .pb{width:100%;background:var(--paper);color:var(--pk);border-radius:10px 10px 0 0;display:grid;align-content:start;justify-items:center;padding-top:18px;gap:6px}
 .pb b{font-weight:900;font-stretch:120%;font-size:74px;line-height:.9}.pb span{font-weight:750;font-size:23px}
 .p1 .pb{height:262px;background:var(--pop);color:var(--pi)}.p2 .pb{height:196px}.p3 .pb{height:148px}.p3 .pb b{font-size:58px}
@@ -90,18 +92,16 @@
 .award{background:var(--paper);color:var(--pk);border-radius:12px;box-shadow:10px 12px 0 var(--deep);padding:22px 24px;display:grid;gap:10px;animation:popin .5s both}.award .tok{--s:58px!important}.award h2{font-size:33px;text-align:left}.award p{text-align:left;font-weight:600;font-size:21px;line-height:1.2}
 .tv-end{position:absolute;top:0;left:0;right:0;bottom:0;display:grid;place-content:center;justify-items:center;gap:26px;text-align:center}.tv-end p{font-weight:700;font-size:28px}
 
-/* Uhr: Sie steht als Bühnenkante über dem Publikum */
-.tm.tmb{position:absolute;left:40px;right:40px;top:592px;width:auto;max-width:none;height:12px;padding:0;margin:0;z-index:3}
+/* Uhr: eine Linie am unteren Rand der Bühne, dort überdeckt sie nichts */
+.tm.tmb{position:absolute;left:0;right:0;top:708px;width:auto;max-width:none;height:12px;padding:0;margin:0;z-index:3}
+.tm.tmb::before,.tm.tmb i{border-radius:0}
 .tm.tmb::before{left:0;right:0}
-.tm.tmb b{right:0;top:-92px;min-width:80px;height:80px;border-radius:40px;font-size:50px;box-shadow:0 0 0 5px var(--pk)}
+.tm.tmb b{right:44px;top:-102px;min-width:80px;height:80px;border-radius:40px;font-size:50px;box-shadow:0 0 0 5px var(--pk)}
 .bub{position:absolute;left:50%;top:-25px;transform:translateX(-50%);background:#0E8A4B;color:#fff;font-style:normal;font-weight:850;font-size:17px;line-height:1;padding:5px 8px;border-radius:12px;white-space:nowrap;z-index:2}
 .jkb{position:absolute;left:-13px;top:-9px;background:#FFC933;color:#2B1703;font-style:normal;font-weight:900;font-size:17px;line-height:1;padding:6px 7px;border-radius:13px;transform:rotate(-10deg);animation:popin .4s cubic-bezier(.3,1.6,.5,1) both;z-index:2}
 .gld{display:flex;align-items:center;gap:8px;background:#FFC933;color:#2B1703;font-weight:820;font-size:19px;padding:9px 16px;border-radius:9px}.gld .ic{color:#D3122F}
 .pz{position:absolute;left:-400px;right:-400px;top:-400px;bottom:-400px;background:rgba(15,6,14,.72);color:#fff;display:grid;place-content:center;justify-items:center;gap:20px;z-index:20}.pz .ic{font-size:150px}.pz p{font-weight:880;font-size:50px}
-.allz{position:absolute;left:0;right:0;top:17px;margin:0 auto;width:max-content;display:flex;align-items:center;gap:14px;background:var(--pop);color:var(--pi);font-weight:900;font-stretch:112%;font-size:29px;padding:9px 24px 11px;border-radius:12px;z-index:6;animation:swy .48s ease-in-out infinite alternate}
-@keyframes swy{from{transform:rotate(-2deg)}to{transform:rotate(2deg) scale(1.04)}}
-.sing .aud .a{animation:bob .96s calc(var(--i)*-.17s) ease-in-out infinite}
-.lb-set{position:absolute;left:560px;width:660px;top:562px;text-align:center;font-weight:720;font-size:23px}
+.lb-set{position:absolute;left:560px;width:660px;top:538px;text-align:center;font-weight:720;font-size:23px}
 
 /* Vorspann: Jahr ziehen, dann Minispiel */
 .intro.isc .in-y,.intro.isc .in-d{transition:transform .7s cubic-bezier(.5,0,.15,1)}
@@ -136,7 +136,7 @@
 .pko small{display:block;font-size:22px;line-height:1.15;font-weight:560;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pko.no::before{opacity:.42;box-shadow:none}.pko.no>i,.pko.no>div{opacity:.6}
 .pko.ok{grid-template-columns:116px minmax(0,1fr);color:var(--pi);animation:hit .5s cubic-bezier(.2,1.5,.4,1)!important}.pko.ok::before{background:var(--pop)}.pko.ok .rec{display:none}
-.pko .toks{position:absolute;right:14px;bottom:-19px;z-index:3}.tv .pko .toks .tok{--s:46px}
+.pko .toks{display:flex;margin-top:12px}.tv .pko .toks .tok{--s:38px}.pko .bub{top:-11px;font-size:14px;padding:3px 6px}
 .tv .blank{height:26px}
 
 /* Zeitreise */
@@ -165,7 +165,7 @@
 .ms1.r .slv,.ms1.r .fit{animation:popin .45s cubic-bezier(.3,1.3,.5,1) both}
 .mid2{position:absolute;left:500px;width:280px;top:196px;display:grid;gap:20px}
 .ud{min-height:138px;border-radius:14px;background:var(--pk);color:var(--paper);display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;align-content:center;padding:16px 20px;transition:transform .35s cubic-bezier(.3,1.5,.5,1),opacity .3s}
-.ud>.ic{font-size:42px}.ud strong{font-weight:880;font-stretch:106%;font-size:32px}.ud .toks{grid-column:1/-1;flex-wrap:wrap;gap:22px 0;padding:12px 0 2px 6px}
+.ud>.ic{font-size:42px}.ud strong{font-weight:880;font-stretch:106%;font-size:32px}.ud .toks{grid-column:1/-1;flex-wrap:wrap;gap:16px 0;padding:14px 0 2px 2px}.ud .bub{top:-12px;font-size:14px;padding:3px 6px}
 .ud.ok{background:#0E8A4B;color:#fff;transform:scale(1.07)}.ud.no{opacity:.55}
 
 /* Duell */
@@ -189,10 +189,9 @@
 .st1.hide small{opacity:0}.st1.bad>em{color:#B3122B}.st1.good{box-shadow:inset 12px 0 0 #0E8A4B,6px 6px 0 var(--deep)}.st1.bad{box-shadow:inset 12px 0 0 #D3122F,6px 6px 0 var(--deep)}
 .st1>small{max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .st1>i{min-width:92px;margin-left:auto}.st1>em+i,.lkd+i{margin-left:0}.st1 u{text-decoration:none;background:#FFC933;color:#2B1703;border-radius:10px;font-size:19px;padding:3px 9px;margin-right:10px}
-.tv .mrk{margin:0 0 0 6px;gap:6px}.tv .mrk i{width:28px;height:14px;border-radius:4px}.lkf{color:#D3122F;font-size:25px;line-height:1}
-.st1.lead .mrk .m0{background:rgba(0,0,0,.2)}
+.lkf{color:#D3122F;font-size:25px;line-height:1}
 
 /* Zweispaltige Tabellen brauchen den Platz für die Namen */
-.two .mrk i{width:15px!important;height:12px!important}.two .mrk{gap:4px!important;margin-left:0!important}.two .st1{gap:13px}.two .st1>small{max-width:170px}
+.two .st1{gap:13px}.two .st1>strong{flex:none;max-width:200px}.two .st1>small{flex:0 1 auto;min-width:0;max-width:none}
 .tv .wide .tok{margin-right:5px!important}
 .tv .mv{font-size:22px}.tv .mv .ic{font-size:20px}.tv .lead .mv{color:inherit}
