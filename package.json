@@ -1,7 +1,7 @@
 {
   "name": "hit-duell",
   "private": true,
-  "version": "5.1.1",
+  "version": "5.2.0",
   "description": "Hit-Duell – Partyspiel. Quelltext in src/, gebaut nach app.js und app.css.",
   "scripts": {
     "build": "node build.mjs"

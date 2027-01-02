@@ -35,6 +35,16 @@ Alle Zeiten stehen in `src/rounds.js` in `stepOf`. Im Zwischenstand läuft Musik
 
 Wechselt die Ansicht, zählt ein Tipp auf den großen Knopf erst nach 0,6 Sekunden (`useGuard` in `src/ui.jsx`). So überspringt ein später oder doppelter Tipp nichts.
 
+### Jeder zu Hause
+
+In der Lobby steht unter „Ort“, ob alle im selben Raum sitzen oder jeder zu Hause ist und ihr dabei telefoniert. Der Call läuft über eine beliebige andere App.
+
+- **Musik:** Sie läuft auf jedem Gerät selbst, weil Calls Musik meist wegfiltern. Jedes Gerät lädt den Song stumm vor und meldet sich bereit (`g/rd`). Der Admin gibt eine gemeinsame Startzeit vor (`g/snd/go`), dann setzen alle im selben Moment ein (`cue` in `src/music.js`).
+- **Nachzügler:** Auf ein langsames Gerät warten alle höchstens 3,5 Sekunden (`gather` in `src/game.js`). Es steigt dann mitten im Song an der richtigen Stelle ein, und die verlorene Zeit zählt bei schnellen Antworten nicht.
+- **Ton:** Der Knopf mit dem Lautsprecher schaltet die Musik nur auf dem eigenen Gerät aus. Im Zwischenstand wird es nach 14 Sekunden still, damit man reden kann.
+- **Am Computer:** Neben den eigenen Antworten steht die große Bühne, die sonst der Fernseher zeigt. Das ist dieselbe Seite in einem Rahmen (`?tv=1&mit=1`), ohne Ton und ohne Knöpfe.
+- Die Einstellung gilt nur für diesen Raum. Das nächste Spiel startet wieder mit „Zusammen“.
+
 ### Welches Jahr kommt als Nächstes?
 
 `src/rounds.js`, kurz gefasst: nie zweimal dasselbe Jahrzehnt hintereinander, lange nicht gesehene öfter, spätestens jede dritte Runde eins, das der Gruppe liegt (genannte Lieblingszeit, Trefferquote, „Mehr davon“). Etwa jede sechste Runde ist ein goldenes Jahr, spätestens nach fünf Runden ohne.
