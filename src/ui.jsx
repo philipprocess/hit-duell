@@ -112,7 +112,7 @@ export function Timer({ cls, onSec }) {
   useEffect(() => {
     let t; const f = () => { const s = g.S(), run = s.ph === 'ask' && s.T, left = run ? Math.max(0, s.T - Math.max(0, g.elapsed())) : 0, sec = Math.ceil(left / 1000), quiet = g.cfg().slow && !(run && left <= LATE);
       if (box.current) box.current.style.opacity = quiet ? 0 : '';
-      if (bar.current) bar.current.style.transform = `scaleX(${run ? left / (g.cfg().slow ? Math.min(s.T, LATE) : s.T) : s.ph === 'load' ? 1 : 0})`;
+      if (bar.current) bar.current.style.transform = `scaleX(${run ? Math.min(1, left / (g.cfg().slow ? Math.min(s.T, LATE) : s.T)) : s.ph === 'load' ? 1 : 0})`; /* nie breiter als der Bildschirm, auch solange sie unsichtbar ist */
       if (num.current) num.current.textContent = run && sec <= 5 && sec > 0 ? sec : '';
       if (run && sec !== last.current) { last.current = sec; if (onSec && sec <= 3 && sec > 0 && !s.pz) onSec(sec); } t = setTimeout(f, 90); };
     f(); return () => clearTimeout(t);

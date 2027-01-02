@@ -209,7 +209,10 @@ function Invite() {
 }
 /* ---------- Jeder zu Hause: Ton und Bild auf dem eigenen Gerät ---------- */
 /* Anrufe drücken fremde Töne leise: das iPhone und Android auf demselben Gerät, Windows am Computer */
-const CallTip = () => <p class="hint">{isPhone ? 'Am besten mit Kopfhörern. Führt den Call lieber auf einem zweiten Gerät: Auf demselben Handy wird die Musik dabei leise.' : isWin ? 'Am besten mit Kopfhörern. Ist die Musik im Call zu leise? Windows senkt sie dann ab. Das schaltest du in den Einstellungen aus: System, Sound, Weitere Soundeinstellungen, Kommunikation, „Nichts unternehmen“.' : 'Am besten mit Kopfhörern.'}</p>;
+function CallTip() {
+  const [open, setOpen] = useState(false);
+  return <p class="hint">Am besten mit Kopfhörern. {isPhone ? 'Führt den Call lieber auf einem zweiten Gerät: Auf demselben Handy wird die Musik dabei leise.' : !isWin ? '' : open ? 'Windows dreht andere Töne leiser, sobald du telefonierst. Das schaltest du in den Einstellungen aus: System, Sound, Weitere Soundeinstellungen, Kommunikation, „Nichts unternehmen“.' : <button type="button" class="lnk" onClick={() => setOpen(true)}>Musik im Call zu leise?</button>}</p>;
+}
 function useTon() { const [st, set] = useState(''); return [st, async () => { set('…'); sfxUnlock(); const ok = await mu.testSound(); set(ok ? 'ok' : 'err'); mu.redo(); change(); }]; }
 function MyTon() {
   const [st, run] = useTon(), ok = M.free && st !== 'err';
