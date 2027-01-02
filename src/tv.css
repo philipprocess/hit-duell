@@ -6,6 +6,7 @@
 .ttr{display:flex;align-items:center;gap:16px}
 .pill{font-weight:650;font-size:20px}.pill b{font-weight:900;font-stretch:118%;letter-spacing:.06em;margin-left:2px}
 .act{background:var(--pop);color:var(--pi);font-weight:820;font-size:19px;padding:11px 20px;border-radius:9px;box-shadow:0 5px 0 var(--deep);white-space:nowrap;cursor:pointer}
+.ton{display:inline-flex;align-items:center;gap:9px;font-weight:750;font-size:19px;padding:9px 17px;border-radius:24px;background:rgba(0,0,0,.16);cursor:pointer;white-space:nowrap}
 .actw{position:relative;display:block}.act2{position:absolute;right:4px;top:100%;margin-top:14px;font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 
 /* Während gespielt wird, tritt das Muster zurück */

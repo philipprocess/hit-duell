@@ -29,26 +29,30 @@ export function Round() {
 /* Leiste des Admins: immer an derselben Stelle, immer genau eine Sache zu tun */
 function Dock() {
   const s = S(), q = Q(), sp = g.step(), card = usePast(s.ph === 'intro' ? ru.CARD_AT : 0), ask = s.ph === 'ask' || s.ph === 'load', all = ask ? g.expected(sp).filter(g.on) : [], miss = ask ? g.missing() : [];
+  const slow = usePast(1500), late = s.ph === 'load' && slow && g.far() ? g.tuning() : [];
   const hier = g.where(), tap = useGuard(hier + !!s.pz), go = tap(() => g.skip(hier));
   const main = s.pz ? ['Weiterspielen', tap(g.resume)] : s.ph === 'table' ? [s.n + 2 >= s.N ? 'Zum Finale' : g.halftime() ? 'Zweite Hälfte starten' : 'Nächstes Jahr ziehen', go] : s.ph === 'show' ? [q.g === 'finale' ? 'Zur Siegerehrung' : 'Weiter', go] : s.ph === 'intro' || s.ph === 'gold' ? ['Los geht’s', go, !card] : null;
   return <div class="dk">{main ? <Btn disabled={main[2]} onClick={main[1]}>{main[0]}</Btn>
-    : <div class="dkm">{s.ph === 'load' ? <p>Musik startet …</p> : miss.length ? <p>Fehlen noch <Toks ids={miss} max={5} /></p> : <p>{all.length ? 'Alle sind fertig.' : 'Läuft …'}</p>}<button type="button" class="lnk" onClick={go}>{!all.length ? 'Überspringen' : sp.show ? 'Jetzt auflösen' : 'Nicht warten'}</button></div>}</div>;
+    : <div class="dkm">{late.length ? <p>Lädt noch bei <Toks ids={late} max={4} /></p> : s.ph === 'load' ? <p>Musik startet …</p> : miss.length ? <p>Fehlen noch <Toks ids={miss} max={5} /></p> : <p>{all.length ? 'Alle sind fertig.' : 'Läuft …'}</p>}<button type="button" class="lnk" onClick={go}>{!all.length ? 'Überspringen' : sp.show ? 'Jetzt auflösen' : 'Nicht warten'}</button></div>}</div>;
 }
-/* Worauf gerade alle warten, solange der Admin weitertippt */
-const Next = ({ children }) => !G.isHost && !S().T && !S().pz ? <p class="next">{g.hostName()} {children}</p> : null;
+/* Worauf gerade alle warten, solange der Admin weitertippt. Steht die Bühne daneben, sagt sie das schon. */
+const Next = ({ children }) => !G.isHost && !G.duo && !S().T && !S().pz ? <p class="next">{g.hostName()} {children}</p> : null;
 
 /* ---------- Neue Runde ---------- */
 function Intro({ q }) {
   const s = S(), yr = useReel(q, end => snd(() => { if (end) play.hit(); else play.tick(); })), card = usePast(ru.CARD_AT), fin = q.g === 'finale', n = g.env().n, stand = !yr;
   const jk = g.jokerNow(pid), open = !fin && g.me() && (jk || g.jokerFree(pid)), last = s.n === s.N - 2 ? 'Letzte Chance vor dem Finale.' : g.halftime() ? 'Letzte Chance, zur Halbzeit kommt ein neuer.' : '';
   useEffect(() => { if (g.S().t0 && g.elapsed() < 400) snd(play.whoosh); }, []);
+  const joker = <button type="button" class={'jk' + (jk ? ' on' : '')} aria-pressed={jk} onClick={() => g.setJoker(!jk)}><b>×2</b><span><strong>{jk ? 'Joker gesetzt' : 'Joker setzen?'}</strong><small>{jk ? 'Diese Runde zählt für dich doppelt.' : last || 'Verdoppelt deine Punkte in dieser Runde.'}</small></span></button>;
+  /* Jahr und Regeln stehen groß auf der Bühne, hier bleibt nur der eigene Joker */
+  if (G.duo) return card && open ? <section class="card gm sho">{joker}</section> : <p class="wait">{fin ? 'Gleich geht es um alles.' : 'Gleich geht es los.'}</p>;
   return <div class="intro">
     <p class="in-r">{fin ? 'Letzte Runde' : `Runde ${s.n + 1} von ${s.N}`}</p>
     {fin ? <p class="in-fin"><Fit max={92} min={50} wide={118} lines={1}>Finale</Fit></p>
       : <div class={'in-y' + (stand ? ' hit' : '')}>{stand && !q.y ? <Year y={0} val="????" cls="q4x" /> : <Year y={yr || q.y} />}</div>}
     <section class={'card gm' + (card ? ' sho' : '')}>
       {!fin && <h1>{ru.GAMES[q.g].name}</h1>}<p class="lead">{s.swap ? 'Keiner wollte singen, also wird geraten. ' : ''}{ru.ruleOf(q.g, g.cfg().lvl, n)}</p>
-      {open && <button type="button" class={'jk' + (jk ? ' on' : '')} aria-pressed={jk} onClick={() => g.setJoker(!jk)}><b>×2</b><span><strong>{jk ? 'Joker gesetzt' : 'Joker setzen?'}</strong><small>{jk ? 'Diese Runde zählt für dich doppelt.' : last || 'Verdoppelt deine Punkte in dieser Runde.'}</small></span></button>}
+      {open && joker}
     </section>
     {card && <Next>startet die Runde.</Next>}
   </div>;
@@ -76,10 +80,10 @@ const Lock = ({ a, can, onLock, onEdit, off, children }) => a ? can && <Btn kind
 const Title = ({ sub, children }) => <div class="ttl">{sub && <p>{sub}</p>}<h2>{children}</h2></div>;
 
 function Ask({ q, sp }) {
-  const K = { ask: AskPick, duel: AskPick, text: AskText, year: AskYear, rank: AskRank, more: AskMore, bet: AskBet, dare: AskDare, listen: Sing, sing: Sing, vote: AskVote, stake: AskStake }[sp.kind], s = S(), a = g.ans(), cnt = useRef(Object.keys(a).length), n = Object.keys(a).length;
+  const K = { ask: AskPick, duel: AskPick, text: AskText, year: AskYear, rank: AskRank, more: AskMore, bet: AskBet, dare: AskDare, listen: Sing, sing: Sing, vote: AskVote, stake: AskStake }[sp.kind], s = S(), a = g.ans(), cnt = useRef(Object.keys(a).length), n = Object.keys(a).length, past = usePast(0), on = s.ph === 'ask' && (past || !g.far()); /* zu Hause öffnen sich die Antworten erst mit dem gemeinsamen Einsatz */
   useEffect(() => { if (n > cnt.current) snd(() => play.in(n)); cnt.current = n; }, [n]);
   if (!g.me() && ['text', 'year', 'rank', 'dare', 'vote', 'stake'].includes(sp.kind)) return <Watch q={q} sp={sp} k={s.k} />;
-  return <K q={q} sp={sp} k={s.k} a={a[pid]} can={g.mineToDo(sp) && s.ph === 'ask'} wait={s.ph === 'load'} />;
+  return <K q={q} sp={sp} k={s.k} a={a[pid]} can={g.mineToDo(sp) && on} wait={!on} />;
 }
 /* Der Admin spielt nicht mit: nur zeigen, was gerade läuft */
 const Watch = ({ q, sp, k }) => <div class="mid1"><h1>{ru.GAMES[q.g].name}</h1><p class="lead">{{ text: `Song ${k + 1} von 3 läuft. Alle schreiben Titel und Interpret auf.`, year: `Song ${k + 1} von ${sp.n} läuft. Alle schätzen das Jahr.`, rank: 'Alle sortieren vier Songs nach ihren Streams.', dare: 'Wer traut sich ans Mikro?', vote: `Alle stimmen ab, wie ${g.P(q.a).name} war.`, stake: 'Alle überlegen sich ihren Einsatz.' }[sp.kind]}</p></div>;
@@ -87,8 +91,8 @@ const ABC = ['A', 'B', 'C', 'D'];
 function AskPick({ q, sp, k, a, can, wait }) {
   const duel = sp.kind === 'duel', i = duel ? k - 1 : k, mine = g.mineToDo(sp), shut = duel && a;
   return <><Title sub={sp.fin ? g.me() ? `Dein Einsatz: ${punkte(stakeOf(pid))}` : `Nur ${sp.cut} Sekunden Musik` : `Song ${i + 1} von ${sp.n}`}>{duel && !mine ? `${g.P(q.a).name} gegen ${g.P(q.b).name}` : sp.fin ? 'Welcher Song war das?' : 'Welcher Song ist das?'}</Title>
-    {duel && <Score q={q} />}
-    <div class={'opts' + (wait ? ' shut' : '') + (mine ? '' : ' see')}>{sp.opts.map((id, j) => <button type="button" key={id} class={'opt o' + j + (a ? a.v === j ? ' on' : ' off' : '')} disabled={!can || !!shut} aria-pressed={!!a && a.v === j} onClick={() => g.answer(j)}><i>{ABC[j]}</i>{wait ? <span class="blank" /> : <span><Fit max={23} min={15} wide={104} slim={66} lines={2}>{title(id)}</Fit><small>{artist(id)}</small></span>}</button>)}</div>
+    {duel && !G.duo && <Score q={q} />}
+    {!(G.duo && !mine) && <div class={'opts' + (wait ? ' shut' : '') + (mine ? '' : ' see')}>{sp.opts.map((id, j) => <button type="button" key={id} class={'opt o' + j + (a ? a.v === j ? ' on' : ' off' : '')} disabled={!can || !!shut} aria-pressed={!!a && a.v === j} onClick={() => g.answer(j)}><i>{ABC[j]}</i>{wait ? <span class="blank" /> : <span><Fit max={23} min={15} wide={104} slim={66} lines={2}>{title(id)}</Fit><small>{artist(id)}</small></span>}</button>)}</div>}
     {duel && !mine ? <p class="wait">Nicht vorsagen! Du hast {betOf(pid) ? <>auf {g.P(betOf(pid)).name} gesetzt.</> : 'nicht gesetzt.'}</p> : <Waiting done={!!a} sp={sp} />}</>;
 }
 const stakeOf = id => { const r = g.res(0)[id]; return r ? +r.d || 0 : 0; };
@@ -161,6 +165,7 @@ const AskDare = ({ sp, a, can }) => <><Title sub="Die Musik stoppt mitten im Son
 function Sing({ q, sp }) {
   const i = sp.kind === 'sing', me = q.a === pid, s = BYID[q.s[0]];
   useEffect(() => { if (i) { snd(play.brake); try { if (me && navigator.vibrate) navigator.vibrate([80, 60, 160]); } catch (e) {} } }, [i]);
+  if (G.duo && !me) return null; /* der Auftritt läuft auf der Bühne */
   return <div class={'mid1 micv' + (i ? ' go' : '')}><Token p={g.P(q.a)} cls="xl" /><h1>{i ? me ? 'Jetzt du!' : `${g.P(q.a).name} singt!` : me ? 'Gleich bist du dran.' : `${g.P(q.a).name} ist gleich dran.`}</h1><p class="lead">{i ? 'Weitersingen, bis die Musik zurückkommt.' : 'Sobald die Musik stoppt, geht es ohne sie weiter.'}</p><SongCard id={q.s[0]} /></div>;
 }
 const AskVote = ({ q, sp, a, can }) => pid === q.a ? <div class="mid1"><Token p={g.P(pid)} cls="xl" /><h1>Die anderen stimmen ab.</h1><Waiting sp={sp} /></div>
@@ -173,7 +178,8 @@ function AskStake({ sp, a, can }) {
 }
 
 /* ---------- Auflösung ---------- */
-function SongCard({ id, year, streams }) { const s = BYID[id]; return <section class="label sc"><Sleeve n="" st="r" cv={g.cover(id)} /><div><Fit max={25} min={16} wide={104} slim={64} lines={2}>{shortTitle(s.t)}</Fit><small>{fullArtist(s.a)}</small>{year && <b>{s.y}</b>}{streams && <b>{fmt(s.p)}</b>}</div></section>; }
+/* Steht die Bühne daneben, ist der Song dort schon groß zu sehen */
+function SongCard({ id, year, streams }) { const s = BYID[id]; return G.duo ? null : <section class="label sc"><Sleeve n="" st="r" cv={g.cover(id)} /><div><Fit max={25} min={16} wide={104} slim={64} lines={2}>{shortTitle(s.t)}</Fit><small>{fullArtist(s.a)}</small>{year && <b>{s.y}</b>}{streams && <b>{fmt(s.p)}</b>}</div></section>; }
 function Verdict({ r, good, bad, none }) {
   const ok = r && r.p > 0; return <div class={'ver ' + (ok ? 'yes' : 'no')}>{ok ? <strong>{plus(r.p)}</strong> : <span class="vx"><Icon n="cross" /></span>}<h1>{!r || r.d === 'x' ? none || 'Keine Antwort' : ok ? good : bad}</h1></div>;
 }
@@ -203,29 +209,29 @@ function ShowRank({ q, rs, an, tv }) {
   const ord = ru.orderOf(q.s), past = usePast(RACE_MS), still = past || calm(), r = rs[pid], mine = an[pid] ? String(an[pid].v).split(',').map(Number) : [], max = BYID[q.s[ord[0]]].p, T = n => RACE.lead + RACE.seg.slice(0, n + 1).reduce((a, b) => a + b, 0) + RACE.hold.slice(0, n).reduce((a, b) => a + b, 0);
   useEffect(() => { if (!g.iSound() || still) return; const e = g.elapsed(), t = [0, 1, 2, 3].map(i => setTimeout(() => i < 3 ? play.lock(i) : play.fanfare(), Math.max(0, T(i) - e))); t.push(setTimeout(() => play.roll(1.6), Math.max(0, T(3) - 1700 - e))); return () => t.forEach(clearTimeout); }, []);
   const shown = [0, 1, 2, 3].map(i => usePast(still ? 0 : T(3 - i)));
-  return <>{still && r ? <Verdict r={r} good={r.ok ? 'Alle vier richtig!' : 'Nicht schlecht.'} bad="Leider nichts." none="Keine Antwort." /> : <Title>{tv ? 'Schaut auf den Fernseher.' : 'Und der größte Hit ist …'}</Title>}
-    <section class="card chart"><ol>{ord.map((x, pl) => { const id = q.s[x], on = shown[pl] || still, c = r && mine.length ? +String(r.d)[pl] : -1, w = g.env().ids.filter(z => rs[z] && String(rs[z].d)[pl] === '2'); return <li key={id} class={on ? 'on' : ''}><b>{pl + 1}</b>{on ? <><Sleeve n="" st="r" cv={g.cover(id)} /><span><strong>{title(id)}</strong><span class="sbr"><i class="sb"><i style={{ width: BYID[id].p / max * 100 + '%' }} /></i><em>{fmt(BYID[id].p)}</em></span>{still && <Toks ids={w} max={9} />}</span>{still && c >= 0 && <span class={'mk ' + (c === 2 ? 'yes' : c === 1 ? 'alm' : 'no')}>{c === 2 ? <Icon n="check" /> : c === 1 ? <em>fast</em> : <Icon n="cross" />}</span>}</> : <span class="blank" />}</li>; })}</ol></section>
+  return <>{still && r ? <Verdict r={r} good={r.ok ? 'Alle vier richtig!' : 'Nicht schlecht.'} bad="Leider nichts." none="Keine Antwort." /> : <Title>{tv ? g.look() : 'Und der größte Hit ist …'}</Title>}
+    {!(G.duo && !still) && <section class="card chart"><ol>{ord.map((x, pl) => { const id = q.s[x], on = shown[pl] || still, c = r && mine.length ? +String(r.d)[pl] : -1, w = g.env().ids.filter(z => rs[z] && String(rs[z].d)[pl] === '2'); return <li key={id} class={on ? 'on' : ''}><b>{pl + 1}</b>{on ? <><Sleeve n="" st="r" cv={g.cover(id)} /><span><strong>{title(id)}</strong><span class="sbr"><i class="sb"><i style={{ width: BYID[id].p / max * 100 + '%' }} /></i><em>{fmt(BYID[id].p)}</em></span>{still && <Toks ids={w} max={9} />}</span>{still && c >= 0 && <span class={'mk ' + (c === 2 ? 'yes' : c === 1 ? 'alm' : 'no')}>{c === 2 ? <Icon n="check" /> : c === 1 ? <em>fast</em> : <Icon n="cross" />}</span>}</> : <span class="blank" />}</li>; })}</ol></section>}
   </>;
 }
 function ShowMore({ sp, k, rs, an }) {
   const a = BYID[sp.prev], b = BYID[sp.song], up = b.p > a.p ? 1 : 0, r = rs[pid], d = r ? +r.d : 0; useVerdictSound(r, 700);
   return <>{r && <Verdict r={an[pid] ? r : null} good={d > 1 ? `Richtig, ${d} in Folge!` : 'Richtig!'} bad={streak(pid, k) ? 'Serie gerissen.' : 'Daneben.'} none="Zu spät." />}
-    <section class="label sc"><Sleeve n="" st="r" cv={g.cover(sp.song)} /><div><Fit max={22} min={15} wide={104} slim={64} lines={2}>{title(sp.song)}</Fit><small>{artist(sp.song)}</small><b><Count to={b.p} ms={800} fmt={fmt} /></b><small>{up ? 'mehr' : 'weniger'} als „{title(sp.prev)}“ mit {fmt(a.p)}</small></div></section>
+    {!G.duo && <section class="label sc"><Sleeve n="" st="r" cv={g.cover(sp.song)} /><div><Fit max={22} min={15} wide={104} slim={64} lines={2}>{title(sp.song)}</Fit><small>{artist(sp.song)}</small><b><Count to={b.p} ms={800} fmt={fmt} /></b><small>{up ? 'mehr' : 'weniger'} als „{title(sp.prev)}“ mit {fmt(a.p)}</small></div></section>}
     <Who txt={id => an[id] ? an[id].v ? 'mehr' : 'weniger' : 'keine Antwort'} pts={got(rs)} /></>;
 }
 function ShowDuel({ q, sp, rs, an }) {
   const w = [q.a, q.b].find(id => rs[id] && rs[id].ok), all = ru.duelWins(q, g.allRes()), done = Math.max(all[q.a], all[q.b]) > 1; useVerdictSound();
-  return <><Score q={q} /><h1 class="duh">{w ? `${w === pid ? 'Du holst' : g.P(w).name + ' holt'} ${done ? 'das Duell' : 'den Song'}!` : 'Keiner wusste es.'}</h1><SongCard id={sp.song} year />
+  return <>{!G.duo && <Score q={q} />}<h1 class="duh">{w ? `${w === pid ? 'Du holst' : g.P(w).name + ' holt'} ${done ? 'das Duell' : 'den Song'}!` : 'Keiner wusste es.'}</h1><SongCard id={sp.song} year />
     <Who ids={[q.a, q.b]} txt={id => an[id] ? title(sp.opts[an[id].v]) + (!rs[id].ok && sp.opts[an[id].v] === sp.song ? ', zu langsam' : '') : 'keine Antwort'} pts={got(rs)} /></>;
 }
 function ShowVote({ q, rs, an }) {
   const r = rs[q.a] || { p: 0, d: '0/0' }; useVerdictSound();
-  return <><div class="mid1"><Token p={g.P(q.a)} cls="xl pop-in" /><h1>{r.p >= 180 ? 'Die Bühne gehört ' : 'Mut wird belohnt: '}{q.a === pid ? 'dir' : g.P(q.a).name}{r.p >= 180 ? '!' : '.'}</h1><p class="lead">{fp(r.p)} Punkte für den Auftritt</p></div><Who ids={g.env().ids.filter(id => id !== q.a)} txt={id => an[id] ? an[id].v ? 'stimmt für Stark' : 'stimmt für Naja' : 'keine Stimme'} pts={got(rs)} /></>;
+  return <>{!G.duo && <div class="mid1"><Token p={g.P(q.a)} cls="xl pop-in" /><h1>{r.p >= 180 ? 'Die Bühne gehört ' : 'Mut wird belohnt: '}{q.a === pid ? 'dir' : g.P(q.a).name}{r.p >= 180 ? '!' : '.'}</h1><p class="lead">{fp(r.p)} Punkte für den Auftritt</p></div>}<Who ids={g.env().ids.filter(id => id !== q.a)} txt={id => an[id] ? an[id].v ? 'stimmt für Stark' : 'stimmt für Naja' : 'keine Stimme'} pts={got(rs)} /></>;
 }
 function ShowFin({ sp, rs, an, tv }) {
   const ps = g.env().ids, all = usePast(ru.finMs(ps.length, tv)), r = rs[pid], ok = r && r.ok, st = stakeOf(pid); useVerdictSound();
-  return <>{!all ? <Title>{tv ? 'Schaut auf den Fernseher.' : 'Wer hat es gewusst?'}</Title> : r && <Verdict r={{ p: ok ? Math.max(1, st) : 0, d: '' }} good={st ? `${punkte(st)} gewonnen!` : 'Richtig, aber nichts gesetzt.'} bad={st ? `${punkte(st)} verloren.` : an[pid] ? 'Falsch, aber nichts gesetzt.' : 'Keine Antwort.'} />}
-    <SongCard id={sp.song} year />{all && <><Who txt={id => an[id] ? title(sp.opts[an[id].v]) : 'keine Antwort'} pts={got(rs)} end={id => fp(g.P(id).score)} /><Next>startet gleich die Siegerehrung.</Next></>}</>;
+  return <>{!all ? <Title>{tv ? g.look() : 'Wer hat es gewusst?'}</Title> : r && <Verdict r={{ p: ok ? Math.max(1, st) : 0, d: '' }} good={st ? `${punkte(st)} gewonnen!` : 'Richtig, aber nichts gesetzt.'} bad={st ? `${punkte(st)} verloren.` : an[pid] ? 'Falsch, aber nichts gesetzt.' : 'Keine Antwort.'} />}
+    <SongCard id={sp.song} year />{all && !G.duo && <><Who txt={id => an[id] ? title(sp.opts[an[id].v]) : 'keine Antwort'} pts={got(rs)} end={id => fp(g.P(id).score)} /><Next>startet gleich die Siegerehrung.</Next></>}</>;
 }
 
 /* ---------- Zwischenstand: wer hat was geholt ---------- */
@@ -247,10 +253,11 @@ export const Move = ({ from, to }) => !from || !to || from === to ? null : <span
 function Table({ q }) {
   const s = S(), sm = g.sum(), late = usePast(1800), half = g.halftime(), list = g.players().map(([id, p]) => ({ id, p, x: sm[id] || { t: 0, o: p.score || 0, m: 1 } })), ord = list.slice().sort((a, b) => (late ? (b.p.score || 0) - (a.p.score || 0) : b.x.o - a.x.o) || (a.p.joined || 0) - (b.p.joined || 0)), pls = Object.fromEntries(g.places(ord.map(z => [z.id, { score: late ? z.p.score : z.x.o }])).map(z => [z.id, z.place])), lk = g.liked();
   useEffect(() => { if (g.elapsed() < 800) snd(play.up); const t = setTimeout(() => snd(play.whoosh), 1700); return () => clearTimeout(t); }, []);
-  const H = 62;
+  const H = 62, like = g.me() && !half && <button type="button" class={'like' + (lk ? ' on' : '')} aria-pressed={lk} onClick={() => g.like(!lk)}><Icon n="fire" />{lk ? 'Kommt jetzt öfter' : 'Mehr aus dieser Zeit'}</button>, mein = sm[pid];
+  if (G.duo) return <>{mein && late && <><div class="ver">{mein.t > 0 ? <strong>{plus(mein.t)}</strong> : <Token p={g.me()} />}<h1>Platz {pls[pid]}</h1></div><p class="lead">{recap(q, pid)}{mein.m > 1 && `, ${mein.m === 2 ? 'doppelt' : 'dreifach'} gezählt`}</p></>}{late && like}</>;
   return <>{half && <div class="half"><h1>Halbzeit!</h1><p>Zeit für eine Pause. Danach hat jeder wieder einen Joker.</p></div>}
     <section class="card board tab"><h2>{half ? 'Zwischenstand' : ru.GAMES[q.g].name + (q.gold ? ', goldenes Jahr' : '')}</h2><ol style={{ height: list.length * H + 'px' }}>{list.map(z => <li key={z.id} class={z.id === pid ? 'me' : ''} style={{ transform: `translateY(${ord.indexOf(z) * H}px)` }}><b>{pls[z.id]}</b><Token p={z.p} /><span><strong>{name(z.id)}{late && s.n > 0 && <Move from={z.x.pl} to={pls[z.id]} />}</strong><small>{recap(q, z.id)}</small></span><span class="pt"><i><Count from={z.x.o} to={z.p.score || 0} on={late} fmt={fp} /></i><em class={z.x.t > 0 ? 'good' : ''}>{z.x.m > 1 && <u>×{z.x.m}</u>}{z.x.t ? plus(z.x.t) : '0'}</em></span></li>)}</ol></section>
-    {g.me() && !half && <button type="button" class={'like' + (lk ? ' on' : '')} aria-pressed={lk} onClick={() => g.like(!lk)}><Icon n="fire" />{lk ? 'Kommt jetzt öfter' : 'Mehr aus dieser Zeit'}</button>}
+    {like}
     <Next>{s.n + 2 >= s.N ? 'startet gleich das Finale.' : half ? 'startet die zweite Hälfte.' : 'zieht gleich das nächste Jahr.'}</Next>
   </>;
 }

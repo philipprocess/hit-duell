@@ -7,9 +7,9 @@ import { Device } from './devices.jsx';
 import { Backdrop, Count, Fit, Icon, Logo, Qr, Sleeve, Timer, Token, Toks, Year, useAfter, usePast, useReel, worldVars } from './ui.jsx';
 import * as ru from './rounds.js';
 import * as g from './game.js';
-import { G, S, Q } from './game.js';
+import { G, S, Q, change, INSET } from './game.js';
 import * as mu from './music.js';
-import { sfxUnlock, play } from './sfx.js';
+import { sfx, sfxUnlock, play } from './sfx.js';
 import { fx } from './fx.js';
 import { useLobbyYear } from './phone.jsx';
 import { Move, recap, yearSpan } from './play.jsx';
@@ -18,6 +18,8 @@ import { RACE, RACE_MS } from './timing.js';
 const NF2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), NF0 = new Intl.NumberFormat('de-DE');
 const num = v => v >= 1000 ? NF2.format(v / 1000) + ' Mrd.' : NF0.format(Math.round(v)) + ' Mio.';
 const title = id => tinyTitle(BYID[id].t), artist = id => shortArtist(BYID[id].a), nm = id => g.P(id).name;
+/* Neben den eigenen Antworten am Computer heißt es nicht „auf dem Handy“ */
+const WO = INSET ? 'rechts' : 'auf dem Handy';
 /* Läuft gerade hörbar Musik? Für Pegel und drehende Platten */
 const live = () => { const s = S(); return !s.pz && !!s.snd && s.snd.st === 'play' && !s.snd.mu && s.ph !== 'load' && !(s.snd.cut && s.ph === 'ask' && g.elapsed() > s.snd.cut * 1000); };
 const EQ = Array.from({ length: 26 }, (_, i) => [(.42 + (i * 37 % 11) / 22).toFixed(2), (-(i * 53 % 17) / 13).toFixed(2)]);
@@ -29,16 +31,18 @@ function Audience({ done, say, skip = [], tag }) {
   return <div class="aud" style={{ '--t': size + 'px' }}>{ps.map(([id, p], i) => { const ok = done && done(id), t = tag && tag(id); return <span key={id} class={'a' + (ok ? ' up' : '') + (p.on === false ? ' dim' : '')} style={{ '--i': i }}><Token p={p}>{ok && <i class="tick"><Icon n="check" /></i>}{t && <i class="bub">{t}</i>}{g.jokerNow(id) && S().ph !== 'table' && <i class="jkb">×2</i>}</Token><small>{p.name}</small></span>; })}{say && <p>{say}</p>}</div>;
 }
 /* Der Klick gibt Ton und Vollbild frei. Sind Animationen auf dem Gerät abgeschaltet, sagt der Knopf dazu, dass er sie einschaltet. */
-const Act = () => { const c = calm(); return <span class="actw"><button type="button" class="act"><Icon n="play" /> Einmal klicken: {c ? 'Ton und Animationen an' : 'Ton und Vollbild an'}</button>{c && <button type="button" class="act2" data-calm="1">Ohne Animationen</button>}</span>; };
+const Act = () => { const c = calm(); if (g.far()) return <button type="button" class="act"><Icon n="play" /> Einmal klicken: {c ? 'Vollbild und Animationen an' : 'Vollbild an'}</button>; return <span class="actw"><button type="button" class="act"><Icon n="play" /> Einmal klicken: {c ? 'Ton und Animationen an' : 'Ton und Vollbild an'}</button>{c && <button type="button" class="act2" data-calm="1">Ohne Animationen</button>}</span>; };
 /* Worauf gerade alle warten, solange der Admin weitertippt */
 const Next = ({ cls, children }) => !S().T && !S().pz ? <p class={'nx ' + (cls || '')}>{g.hostName()} {children}</p> : null;
-const Top = ({ act }) => { const s = S(), q = Q(); return <header class="tt"><Logo size={38} /><span class="ttr">{q && q.gold && s.ph !== 'intro' && g.meta().status === 'play' && <span class="gld"><Icon n="fire" /> Goldenes Jahr: alles doppelt</span>}{!act ? <Act /> : <span class="pill">Mitspielen: Raum <b>{G.code}</b></span>}</span></header>; };
+const Top = ({ act }) => { const s = S(), q = Q(); return <header class="tt">{INSET ? <span /> : <Logo size={38} />}<span class="ttr">{q && q.gold && s.ph !== 'intro' && g.meta().status === 'play' && <span class="gld"><Icon n="fire" /> Goldenes Jahr: alles doppelt</span>}{!act ? <Act /> : INSET ? null : <><span class="pill">Mitspielen: Raum <b>{G.code}</b></span><Ton /></>}</span></header>; };
+/* Jeder zu Hause: Der Ton kommt schon aus dem Handy. Wer ihn lieber vom Fernseher hätte, schaltet ihn hier ein. */
+const Ton = () => g.far() ? <button type="button" class="ton" data-ton="1"><Icon n={G.ton ? 'spk' : 'mute'} /> Ton {G.ton ? 'an' : 'aus'}</button> : null;
 
 /* ---------- Lobby ---------- */
 function TvLobby({ y, act }) {
   const n = g.players().length, cnt = useRef(n), c = g.cfg();
   useEffect(() => { if (n > cnt.current) play.join(n); cnt.current = n; }, [n]);
-  return <><header class="tt"><Logo size={60} /><span class="ttr">{!act && <Act />}</span></header>
+  return <><header class="tt"><Logo size={60} /><span class="ttr">{!act ? <Act /> : <Ton />}</span></header>
     <div class="lb-dev"><Device year={y} on key={y} cls="drop-in" /></div>
     <section class="lb-card"><Qr text={g.joinUrl()} /><div><h1>Spielt mit.</h1><p>Handykamera auf den Code halten.</p><Fit max={104} min={50} wide={100} slim={54} lines={1} cls="lb-code">{G.code}</Fit><p class="lb-url">{location.host + PATH.replace(/\/$/, '')}</p></div></section>
     <p class="lb-set">{c.len} Runden, etwa {ru.minutes(c.len, c.slow, c.lvl)} Minuten</p>
@@ -52,7 +56,7 @@ function Intro({ q }) {
   if (fin) return <div class={'intro tvfin' + (card ? ' isc' : '')}><p class="in-r">Letzte Runde</p><strong class="fn">Finale</strong><p class="sub">{ru.GAMES.finale.rule}</p>{card && <Next cls="nxi">startet das Finale.</Next>}</div>;
   return <div class={'intro' + (stand ? ' hit' : '') + (card ? ' isc' : '')}><p class="in-r">Runde {s.n + 1} von {s.N}</p>{stand && !q.y ? <Year y={0} val="????" cls="in-y q4x" /> : <Year y={yr || q.y} cls="in-y" />}
     {stand && <div class="in-d">{q.y ? <Device year={q.y} on cls="slam" /> : <Mystery on cls="slam" />}</div>}{stand && !card && <p class="in-l">{decOf(q.y).line}</p>}
-    {card && <section class="gcard"><h1>{ru.GAMES[q.g].name}</h1><p>{s.swap ? 'Keiner wollte singen, also wird geraten. ' : ''}{ru.ruleOf(q.g, g.cfg().lvl, g.env().n)}</p>{free > 0 && <small><b>×2</b> {s.n === s.N - 2 ? 'Letzte Chance für euren Joker!' : 'Joker? Jetzt auf dem Handy setzen.'}</small>}</section>}{card && <><Next cls="nxi">startet die Runde.</Next><Audience /></>}</div>;
+    {card && <section class="gcard"><h1>{ru.GAMES[q.g].name}</h1><p>{s.swap ? 'Keiner wollte singen, also wird geraten. ' : ''}{ru.ruleOf(q.g, g.cfg().lvl, g.env().n)}</p>{free > 0 && <small><b>×2</b> {s.n === s.N - 2 ? 'Letzte Chance für euren Joker!' : `Joker? Jetzt ${WO} setzen.`}</small>}</section>}{card && <><Next cls="nxi">startet die Runde.</Next><Audience /></>}</div>;
 }
 function Gold({ q }) {
   useEffect(() => { play.gold(); fx.sides(120); }, []);
@@ -95,7 +99,7 @@ function YearScene({ sp, k, show, an, rs }) {
 }
 function RankAsk({ q, sp, shut }) {
   const c = S().c || 0;
-  return <><Left q={q} on={live()} /><section class="q4"><h1>Größter Hit zuerst!</h1><p class="sub">Sortiert auf dem Handy. Es zählen die Spotify-Streams.</p><div class="q4g">{q.s.map((id, i) => <div key={id} class={!shut && c === i ? 'now' : ''} style={{ '--i': i }}><Sleeve n={i + 1} st="r" cv={g.cover(id)} /><Fit max={30} min={19} wide={100} lines={2}>{title(id)}</Fit><small>{artist(id)}</small>{!shut && c === i && <Eq on={live()} n={12} />}</div>)}</div></section></>;
+  return <><Left q={q} on={live()} /><section class="q4"><h1>Größter Hit zuerst!</h1><p class="sub">Sortiert {WO}. Es zählen die Spotify-Streams.</p><div class="q4g">{q.s.map((id, i) => <div key={id} class={!shut && c === i ? 'now' : ''} style={{ '--i': i }}><Sleeve n={i + 1} st="r" cv={g.cover(id)} /><Fit max={30} min={19} wide={100} lines={2}>{title(id)}</Fit><small>{artist(id)}</small>{!shut && c === i && <Eq on={live()} n={12} />}</div>)}</div></section></>;
 }
 /* Die Balken steigen gemeinsam, einer nach dem anderen bleibt stehen */
 function Race({ q, rs }) {
@@ -131,11 +135,11 @@ function Duel({ q, sp, k, show, shut, an, rs }) {
   const P = ({ id, cls }) => <section class={'dp ' + cls + (show ? win === id ? ' win' : ' los' : '') + (!show && an[id] ? ' lk' : '')}><Token p={g.P(id)}>{!show && an[id] && <i class="tick"><Icon n="lock" /></i>}</Token><Fit max={36} min={20} wide={106} slim={60} lines={1}>{nm(id)}</Fit><em>{[0, 1].map(x => <i key={x} class={w[id] > x ? 'w' : ''} />)}</em>{fans(id).length > 0 && <Toks ids={fans(id)} max={5} />}</section>;
   return <>{show && <Verd />}<P id={q.a} cls="l" /><P id={q.b} cls="r" /><section class="pk du"><h1>{show ? win ? `${nm(win)} holt ${over ? 'das Duell' : 'den Song'}!` : 'Keiner wusste es.' : 'Wer ist schneller?'}</h1><p class="sub">{show ? `${shortTitle(s.t)}, ${s.y}` : `Song ${k}. Zwei Siege reichen.`}</p><Four sp={sp} shut={shut} show={show} an={an} rs={rs} /></section></>;
 }
-const Bet = ({ q }) => <><h1 class="mh">Wer gewinnt das Duell?</h1><p class="sub mh2">Setzt auf dem Handy. Richtig bringt {ru.BET} Punkte.</p><div class="betp"><section><Token p={g.P(q.a)} cls="pop-in" /><strong>{nm(q.a)}</strong></section><b>gegen</b><section><Token p={g.P(q.b)} cls="pop-in" /><strong>{nm(q.b)}</strong></section></div></>;
+const Bet = ({ q }) => <><h1 class="mh">Wer gewinnt das Duell?</h1><p class="sub mh2">Setzt {WO}. Richtig bringt {ru.BET} Punkte.</p><div class="betp"><section><Token p={g.P(q.a)} cls="pop-in" /><strong>{nm(q.a)}</strong></section><b>gegen</b><section><Token p={g.P(q.b)} cls="pop-in" /><strong>{nm(q.b)}</strong></section></div></>;
 function Mic({ q, sp, show, rs }) {
   const s = BYID[q.s[0]], r = show && rs[q.a]; useEffect(() => { if (sp.kind === 'sing') play.brake(); if (show) { play.fanfare(); if (r && r.p >= 180) fx.sides(110); } }, [sp.kind, show]);
   if (sp.kind === 'dare') return <div class="stg"><i class="cone" /><svg viewBox="0 0 24 24" class="bigmic"><rect x="7.6" y="1" width="8.8" height="13" rx="4.4" fill="var(--c1)" /><path d="M4.500 11a7.500 7.500 0 0 0 15 0M12 18.500V23M8 23h8" fill="none" stroke="var(--ink)" stroke-width="1.7" stroke-linecap="round" /></svg><h1>Wer traut sich ans Mikro?</h1><p class="sub">Mitten im Song stoppt die Musik. Dann singt einer allein weiter.</p></div>;
-  return <div class={'stg' + (sp.kind === 'sing' ? ' go' : '')}><i class="cone" /><Token p={g.P(q.a)} cls="star" /><h1>{show ? r && r.p >= 180 ? `Die Bühne gehört ${nm(q.a)}!` : `Mut wird belohnt, ${nm(q.a)}.` : sp.kind === 'listen' ? `Gleich singt ${nm(q.a)}.` : sp.kind === 'sing' ? `${nm(q.a)} singt!` : `Wie war ${nm(q.a)}?`}</h1><p class="sub">{show ? `${fp(r ? r.p : 0)} Punkte` : sp.kind === 'vote' ? 'Stimmt auf dem Handy ab.' : `${shortTitle(s.t)} von ${artist(q.s[0])}`}</p></div>;
+  return <div class={'stg' + (sp.kind === 'sing' ? ' go' : '')}><i class="cone" /><Token p={g.P(q.a)} cls="star" /><h1>{show ? r && r.p >= 180 ? `Die Bühne gehört ${nm(q.a)}!` : `Mut wird belohnt, ${nm(q.a)}.` : sp.kind === 'listen' ? `Gleich singt ${nm(q.a)}.` : sp.kind === 'sing' ? `${nm(q.a)} singt!` : `Wie war ${nm(q.a)}?`}</h1><p class="sub">{show ? `${fp(r ? r.p : 0)} Punkte` : sp.kind === 'vote' ? `Stimmt ${WO} ab.` : `${shortTitle(s.t)} von ${artist(q.s[0])}`}</p></div>;
 }
 
 /* ---------- Finale ---------- */
@@ -191,16 +195,17 @@ function Scene({ q }) {
   return <>{el}{!hide && <Audience done={show || sp.kind === 'duel' ? null : id => !!an[id]} skip={skip} />}</>;
 }
 export function Tv() {
-  const st = G.room && g.meta().status, lob = useLobbyYear(st === 'final' ? 8000 : 10000), box = useRef(), [act, setAct] = useState(false), s = S(); usePast(s.ph === 'intro' ? ru.REEL_MS : 0);
+  const st = G.room && g.meta().status, lob = useLobbyYear(st === 'final' ? 8000 : 10000), box = useRef(), [act, setAct] = useState(INSET), s = S(); usePast(s.ph === 'intro' ? ru.REEL_MS : 0);
   useLayoutEffect(() => { const f = () => { if (box.current) box.current.style.transform = `scale(${Math.min(innerWidth / 1280, innerHeight / 720)})`; }; f(); addEventListener('resize', f); return () => removeEventListener('resize', f); });
-  const wake = e => { sfxUnlock(); mu.unlockAudio(); if (!act) { if (calm() && !(e && e.target && e.target.dataset && e.target.dataset.calm)) setMotion(true); setAct(true); g.tvSay({ snd: true }); const d = document.documentElement; try { if (d.requestFullscreen) { if (!document.fullscreenElement) d.requestFullscreen().catch(() => {}); } else if (d.webkitRequestFullscreen) d.webkitRequestFullscreen(); } catch (e) {} } };
+  sfx.hush = INSET || (g.far() && !G.ton);
+  const wake = e => { const far = g.far(), ton = far && e && e.target && e.target.closest && e.target.closest('[data-ton]'); if (ton) { G.ton = !G.ton; change(); } if (!far || G.ton) { sfxUnlock(); mu.unlockAudio(); } if (!act) { if (calm() && !(e && e.target && e.target.dataset && e.target.dataset.calm)) setMotion(true); setAct(true); g.tvSay({ snd: true }); const d = document.documentElement; try { if (d.requestFullscreen) { if (!document.fullscreenElement) d.requestFullscreen().catch(() => {}); } else if (d.webkitRequestFullscreen) d.webkitRequestFullscreen(); } catch (e) {} } };
   useEffect(() => { mu.drive(act); mu.preloadCovers(); });
   if (!G.room) return <div class="tv" style={worldVars(decOf(1974))}><Backdrop y={1974} /><div class="st" ref={box}><div class="tv-end"><Logo size={90} /><p>{G.fatal || (G.tvEnded ? 'Das Spiel ist zu Ende. Bis zum nächsten Mal.' : 'Verbinde …')}</p>{G.tvEnded && <button class="btn pop" onClick={() => g.goHome('')}>Zur Startseite</button>}</div></div></div>;
   const q = Q(), mid = st === 'play' && q, y = mid ? g.worldYear() : lob, key = `${g.meta().started || 0}:${s.n}:`, intro = mid && s.ph === 'intro';
   return <div class={'tv s-' + st + (mid ? ' ph-' + s.ph + ' k-' + q.g : '') + (intro ? ' s-intro' : '') } style={worldVars(decOf(y))} onClick={wake}>
     <Backdrop y={y} x={intro ? '50%' : '22%'} top={intro ? '34%' : '58%'} quick={intro} />
     <div class="st" ref={box}>
-      {!mid ? st === 'final' ? <><header class="tt"><Logo size={38} /><span class="ttr">{!act && <Act />}</span></header><TvFinal still={G.first || g.elapsed() > 9000} key="fin" /></> : st === 'lobby' ? <TvLobby y={y} act={act} /> : null : <>
+      {!mid ? st === 'final' ? <>{!INSET && <header class="tt"><Logo size={38} /><span class="ttr">{!act && <Act />}</span></header>}<TvFinal still={G.first || g.elapsed() > 9000} key="fin" /></> : st === 'lobby' ? <TvLobby y={y} act={act} /> : null : <>
         {!intro && s.ph !== 'gold' && <Top act={act} />}
         {intro ? <Intro q={q} key={key + q.g} /> : s.ph === 'gold' ? <Gold q={q} /> : s.ph === 'table' ? <Table q={q} key={key + 't'} /> : <Scene q={q} key={key + s.k + (s.ph === 'show' ? 's' : 'a')} />}
         {(s.ph === 'ask' || s.ph === 'load') && <Timer cls="tmb" onSec={n => play.sec(n === 1)} />}

@@ -3,6 +3,7 @@ import { LOCAL, PATH, params } from './util.js';
 const ua = navigator.userAgent || '';
 export const isIos = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 export const isAndroid = /Android/.test(ua);
+export const isPhone = isIos || isAndroid, isWin = /Windows NT/.test(ua);
 export const inOther = /FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly/i.test(ua); /* Browser, die in anderen Apps stecken, können nichts installieren */
 export const isApp = () => { try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches && params.get('app') === '1'; } catch (e) { return false; } };
 export const inst = { ev: null, done: false };

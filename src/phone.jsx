@@ -14,7 +14,7 @@ import { sfx, sfxSet, sfxUnlock, play } from './sfx.js';
 import { fx } from './fx.js';
 import { ALL, GAMES, LENGTHS, LEVELS, MORE, finMs, minutes } from './rounds.js';
 import { Round } from './play.jsx';
-import { inst, install, isApp, isIos, isAndroid, inOther, safariUrl } from './app.js';
+import { inst, install, isApp, isIos, isAndroid, isPhone, isWin, inOther, safariUrl } from './app.js';
 
 /* ---------- Rahmen ---------- */
 export function Frame({ y, head, dock, children, cls, top, quick }) {
@@ -30,7 +30,7 @@ export function Frame({ y, head, dock, children, cls, top, quick }) {
 export function useLobbyYear(ms = 10000) {
   const pick = () => { const k = Math.floor((store ? store.serverNow() : Date.now()) / ms); return DECADES[k % 6] + [4, 5, 6, 3, 4, 3][k % 6]; };
   const [y, setY] = useState(pick);
-  useEffect(() => { if (calm()) return; let t; const tick = () => { setY(pick()); const n = store ? store.serverNow() : Date.now(); t = setTimeout(tick, ms - n % ms + 30); }; tick(); return () => clearTimeout(t); }, [calm()]);
+  useEffect(() => { if (calm()) return; let t; const tick = () => { setY(pick()); const n = store ? store.serverNow() : Date.now(); t = setTimeout(tick, ms - n % ms + 30); }; tick(); return () => clearTimeout(t); }, [calm(), ms]);
   return y;
 }
 export const Btn = ({ kind = 'pop', ...p }) => <button type="button" {...p} class={'btn ' + kind + (p.class ? ' ' + p.class : '')} />;
@@ -53,11 +53,11 @@ export const decName = d => String(d).slice(2) + 'er';
 const Rules = ({ all }) => <>
   <ol class="rules">
     <li><b>Hören.</b> Jede Runde bringt ein neues Jahr und ein Minispiel.</li>
-    <li><b>Einloggen.</b> Tipp deine Antwort auf dem Handy. Alle sehen, wer noch fehlt.</li>
+    <li><b>Einloggen.</b> Jeder tippt seine Antwort auf dem eigenen Gerät. Alle sehen, wer noch fehlt.</li>
     <li><b>Punkten.</b> Dein Joker verdoppelt eine Runde, zur Halbzeit bekommst du einen neuen. Goldene Jahre zählen für alle doppelt.</li>
     <li><b>Finale.</b> Zum Schluss setzt jeder Punkte auf einen letzten Song.</li>
   </ol>
-  {all && <><h3>Die Minispiele</h3><dl class="minis">{ALL.map(k => <div key={k}><dt>{GAMES[k].name}</dt><dd>{GAMES[k].rule}</dd></div>)}</dl></>}
+  {all && <><h3>Die Minispiele</h3><dl class="minis">{ALL.map(k => <div key={k}><dt>{GAMES[k].name}</dt><dd>{GAMES[k].rule}</dd></div>)}</dl><h3>Jeder zu Hause</h3><p>Ihr sitzt nicht im selben Raum? Stell in der Lobby den Ort um und ruft euch an. Die Musik läuft dann bei allen gleichzeitig auf dem eigenen Gerät.</p></>}
 </>;
 function Home() {
   const y = useLobbyYear(6000), [sheet, setSheet] = useState(''), [busy, setBusy] = useState(false), close = () => setSheet('');
@@ -107,11 +107,14 @@ const myEmoji = () => { let e = ls.get('hd-av'); if (!EMOJI.includes(e)) { e = s
 const inputs = { autocomplete: 'off', autocorrect: 'off', spellcheck: false };
 
 function Join({ code }) {
-  const [c, setC] = useState(code || ''), [n, setN] = useState(ls.get('hd-name') || ''), [av, setAv] = useState(myEmoji), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const [c, setC] = useState(code || ''), [n, setN] = useState(ls.get('hd-name') || ''), [av, setAv] = useState(myEmoji), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [far, setFar] = useState(false);
+  /* Schon vor dem Tipp nachsehen, ob jeder zu Hause spielt: Dann gibt „Beitreten“ gleich den Ton frei und spielt eine kurze Klangprobe */
+  useEffect(() => { const cc = g.cleanCode(c); setFar(false); if (cc.length !== 4 || !store) return; let on = true; store.get(cc).then(v => { try { if (on) setFar(!!JSON.parse(v.meta.cfg).far); } catch (e) {} }, () => {}); return () => { on = false; }; }, [c]);
   const send = async e => {
     e.preventDefault(); const cc = g.cleanCode(c), nm = n.trim().slice(0, 16);
     if (cc.length !== 4) return setErr('Der Code hat vier Buchstaben.'); if (!nm) return setErr('Wie heißt du? Trag deinen Namen ein.');
     setBusy(true); setErr(''); ls.set('hd-name', nm); ls.set('hd-av', av); if (document.activeElement) document.activeElement.blur();
+    if (far) { sfxUnlock(); mu.testSound(); }
     try { await g.joinRoom(cc, nm, av); } catch (x) { setErr(x.message); setBusy(false); }
   };
   return <Frame y={1985} head={<><Logo /><Back /></>}>
@@ -120,6 +123,7 @@ function Join({ code }) {
       {code ? <p class="lead">Raum <b class="codeb">{code}</b></p> : <label class="line"><span>Code</span><input {...inputs} class="code" value={c} onInput={e => setC(g.cleanCode(e.target.value))} maxLength="4" autocapitalize="characters" placeholder="KXTV" enterkeyhint="next" /></label>}
       <label class="line"><span>Name</span><input {...inputs} value={n} onInput={e => setN(e.target.value)} maxLength="16" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="go" /></label>
       <p class="lbl">Deine Figur</p><EmojiPick value={av} onPick={setAv} />
+      {far && <p class="hint">Ihr spielt im Call. Die Musik läuft bei dir, am besten mit Kopfhörern.</p>}
       {err && <p class="err" role="alert">{err}</p>}
       <button class="btn pop" disabled={busy}>{busy ? 'Moment …' : 'Beitreten'}</button>
     </form>
@@ -158,11 +162,14 @@ export function Head({ sheet, setSheet }) {
   const p = g.me(), m = g.meta(), s = g.S(), mid = m.status === 'play' && s.N, fin = mid && s.ph === 'show' && g.Q() && g.Q().g === 'finale', auf = usePast(fin ? finMs(g.env().n, g.tvOn()) : 0), vor = fin && !auf && g.sum()[pid], fac = mid && p && s.ph !== 'intro' && g.Q() && g.Q().g !== 'finale' ? g.factor(pid) : 1;
   return <>
     {p ? <button type="button" class="who" aria-label="Name und Figur ändern" onClick={() => setSheet('me')}><Token p={p} /><span><b>{p.name}</b>{m.status !== 'lobby' && <small>{punkte(vor ? vor.o : p.score)}</small>}</span></button> : <span class="who"><Logo /></span>}
-    <span class="hr">{!G.link ? <span class="offl">offline</span> : mid && s.ph !== 'intro' ? <span class="rno">{fac > 1 && <u>×{fac}</u>}Runde {s.n + 1}/{s.N}</span> : null}<button type="button" class="menu" aria-label="Menü" onClick={() => setSheet('menu')}><Icon n="more" /></button></span>
+    <span class="hr">{!G.link ? <span class="offl">offline</span> : mid && s.ph !== 'intro' ? <span class="rno">{fac > 1 && <u>×{fac}</u>}<span class={g.far() ? 'lg' : ''}>Runde </span>{s.n + 1}/{s.N}</span> : null}{g.far() && m.status !== 'lobby' && <Speaker />}<button type="button" class="menu" aria-label="Menü" onClick={() => setSheet('menu')}><Icon n="more" /></button></span>
     {sheet && PANEL[sheet] && <Panel k={sheet} to={setSheet} key={sheet} />}
   </>;
 }
-const TEMPO = { 1: 'Gemütlich', 0: 'Zügig' };
+/* Musik nur auf diesem Gerät aus und an: für Leute, die zu zweit auf einem Sofa sitzen, oder wenn es an der Tür klingelt */
+const flipMute = () => { const v = !G.mute; g.setMute(v); if (!v) { sfxUnlock(); mu.unlockAudio(); } toast(v ? 'Die Musik ist auf diesem Gerät aus.' : 'Die Musik ist wieder an.'); };
+const Speaker = () => <button type="button" class={'menu spk' + (G.mute ? ' no' : '')} aria-label={G.mute ? 'Musik auf diesem Gerät einschalten' : 'Musik auf diesem Gerät ausschalten'} onClick={flipMute}><Icon n={G.mute ? 'mute' : 'spk'} /></button>;
+const TEMPO = { 1: 'Gemütlich', 0: 'Zügig' }, ORT = { 0: 'Zusammen', 1: 'Jeder zu Hause' };
 const dauer = m => ({ 30: 'eine halbe Stunde', 60: 'eine Stunde', 90: 'anderthalb Stunden' }[m] || m + ' Minuten');
 function Menu({ to }) {
   const m = g.meta(), s = g.S(), mid = m.status === 'play', close = () => to('');
@@ -171,7 +178,7 @@ function Menu({ to }) {
     {G.isHost && mid && <Row label="Tempo" value={TEMPO[g.cfg().slow ? 1 : 0]} onClick={() => to('slow')} />}
     {m.status !== 'lobby' && <Row label="Leute dazuholen" onClick={() => to('invite')} />}
     {G.isHost && <Row label="Mitspieler" value={g.players().length || ''} onClick={() => to('people')} />}
-    {G.isHost && mid && <Row label="Fernseher und Ton" value={g.tvOn() ? 'Verbunden' : ''} onClick={() => to('sound')} />}
+    {g.far() ? (mid || !G.isHost) && <Row label="Ton und Bild" onClick={() => to('sound')} /> : G.isHost && mid && <Row label="Fernseher und Ton" value={g.tvOn() ? 'Verbunden' : ''} onClick={() => to('sound')} />}
     <Row label="So geht’s" onClick={() => to('rules')} />
     {osCalm() && <Row label="Animationen" value={calm() ? 'Aus' : 'An'} onClick={toggleMotion} />}
     {G.isHost && mid && s.n + 2 < s.N && <SureRow label="Finale vorziehen" ask="Wirklich nur noch das Finale?" onYes={() => { close(); g.finaleNext(); toast('Die nächste Runde ist das Finale.', 4000); }} />}
@@ -195,11 +202,36 @@ function Me({ close }) {
 }
 function Invite() {
   const url = g.joinUrl();
-  const share = async () => { try { if (navigator.share) { await navigator.share({ title: 'Hit-Duell', text: 'Spiel mit bei Hit-Duell, Raum ' + G.code, url }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(url); toast('Link kopiert.'); } catch (e) { toast(url, 6000); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(url); toast('Link kopiert.'); } catch (e) { toast(url, 6000); } };
+  const share = async () => { try { if (navigator.share) { await navigator.share({ title: 'Hit-Duell', text: 'Spiel mit bei Hit-Duell, Raum ' + G.code, url }); return; } } catch (e) { if (e.name === 'AbortError') return; } return copy(); };
+  if (g.far()) return <div class="inv away"><Fit max={84} min={34} wide={112} slim={56} lines={1} cls="big-code">{G.code}</Fit><p>Schick den Link in euren Chat.</p><Btn kind="ink" onClick={isPhone ? share : copy}>{isPhone ? 'Link teilen' : 'Link kopieren'}</Btn></div>;
   return <div class="inv"><Qr text={url} /><div><Fit max={62} min={24} wide={112} slim={56} lines={1} cls="big-code">{G.code}</Fit><p class="hint">Mit der Handykamera scannen.</p><Btn kind="ink" onClick={share}>Link teilen</Btn></div></div>;
 }
+/* ---------- Jeder zu Hause: Ton und Bild auf dem eigenen Gerät ---------- */
+/* Anrufe drücken fremde Töne leise: das iPhone und Android auf demselben Gerät, Windows am Computer */
+const CallTip = () => <p class="hint">{isPhone ? 'Am besten mit Kopfhörern. Führt den Call lieber auf einem zweiten Gerät: Auf demselben Handy wird die Musik dabei leise.' : isWin ? 'Am besten mit Kopfhörern. Ist die Musik im Call zu leise? Windows senkt sie dann ab. Das schaltest du in den Einstellungen aus: System, Sound, Weitere Soundeinstellungen, Kommunikation, „Nichts unternehmen“.' : 'Am besten mit Kopfhörern.'}</p>;
+function useTon() { const [st, set] = useState(''); return [st, async () => { set('…'); sfxUnlock(); const ok = await mu.testSound(); set(ok ? 'ok' : 'err'); mu.redo(); change(); }]; }
+function MyTon() {
+  const [st, run] = useTon(), ok = M.free && st !== 'err';
+  return <section class="card">{ok ? <><h2 class="okh"><Icon n="check" /> Dein Ton ist an.</h2><CallTip /><Btn kind="paper" class="soft" onClick={run}>Nochmal testen</Btn></>
+    : <><h2>Die Musik läuft bei dir.</h2><p>Tipp einmal, damit dein Gerät sie abspielen darf.</p><Btn onClick={run}>Ton anschalten</Btn>{st === 'err' && <NoSound />}</>}</section>;
+}
+function FarSound() {
+  const [st, run] = useTon();
+  return <div class="music">
+    <label class="switch"><input type="checkbox" checked={!G.mute} onChange={flipMute} /><i /><span>Musik auf diesem Gerät</span></label>
+    <p class="hint">Ihr sitzt zu mehreren in einem Zimmer? Dann lasst sie nur auf einem Gerät an.</p>
+    <label class="switch"><input type="checkbox" checked={sfx.on} onChange={e => { sfxSet(e.target.checked); sfxUnlock(); change(); }} /><i /><span>Spielgeräusche</span></label>
+    <Btn kind="paper" onClick={run}>Ton testen</Btn>{st === 'ok' ? <p class="okl"><Icon n="check" /> Der Ton läuft. Nichts gehört? Dann ist es nur zu leise.</p> : st === 'err' ? <NoSound /> : null}
+    <CallTip />
+    <h3>Großes Bild</h3>
+    {isPhone ? <p>Öffne auf deinem Fernseher oder Laptop <b class="addr">{location.host + PATH.replace(/\/$/, '')}</b>, tippe auf „Fernseher“ und gib <b class="codeb">{G.code}</b> ein.</p>
+      : <><p>Zeigt das Spiel wie auf einem Fernseher, zum Beispiel auf einem zweiten Monitor.</p><Btn kind="paper" onClick={() => window.open(g.tvUrl(), '_blank')}>In neuem Fenster öffnen</Btn></>}
+  </div>;
+}
 /* Fernseher und Ton gehören zusammen: erst das Bild, dann woher die Musik kommt */
-export function Sound() {
+export const Sound = () => g.far() ? <FarSound /> : <RoomSound />;
+function RoomSound() {
   const on = g.tvOn(), out = g.meta().out === 'tv' ? 'tv' : 'host', tvOut = out === 'tv' && on, [test, setTest] = useState('');
   const run = async () => { setTest('…'); sfxUnlock(); const ok = await mu.testSound(); setTest(ok ? 'ok' : 'err'); mu.redo(); };
   const copy = async () => { try { await navigator.clipboard.writeText(g.tvUrl()); toast('Link kopiert.'); } catch (e) { toast(g.tvUrl(), 8000); } };
@@ -218,6 +250,7 @@ export function Sound() {
 const span = dec => { const d = dec.slice().sort((a, b) => a - b), row = d.every((x, i) => !i || x === d[i - 1] + 10); return d.length === DECADES.length ? 'Alle Jahrzehnte' : d.length === 1 ? 'Nur ' + decName(d[0]) : row ? decName(d[0]) + ' bis ' + decName(d[d.length - 1]) : liste(d.map(decName)); };
 const LVL = { 1: 'Große Hits, die fast jeder kennt. Antworten zum Antippen.', 2: 'Auch Songs, die nicht jeder parat hat. Antworten zum Antippen.', 3: 'Alle 1.248 Songs. Titel und Interpret schreibt ihr selbst.' };
 const mins = (n = g.cfg().len) => minutes(n, g.cfg().slow, g.cfg().lvl);
+const Where = ({ close }) => <Opts label="Ort" value={g.cfg().far ? 1 : 0} onPick={v => { g.setCfg({ far: v }); close(); }} options={[[0, ORT[0], 'Alle in einem Raum. Ein Gerät spielt die Musik.'], [1, ORT[1], 'Ihr sprecht im Call. Die Musik läuft bei allen gleichzeitig auf dem eigenen Gerät.']]} />;
 const Len = ({ close }) => <Opts label="Länge" value={g.cfg().len} onPick={v => { g.setCfg({ len: v }); close(); }} options={LENGTHS.map(n => [n, n + ' Runden', 'Etwa ' + dauer(mins(n))])} />;
 const Slow = ({ close }) => <Opts label="Tempo" value={g.cfg().slow ? 1 : 0} onPick={v => { g.setCfg({ slow: v }); close(); }} options={[[1, 'Gemütlich', 'Du tippst weiter, wenn alle so weit sind. Viel Zeit zum Hören, Raten und Mitsingen.'], [0, 'Zügig', 'Läuft von allein durch, mit kürzeren Zeiten.']]} />;
 const Lvl = ({ close }) => <Opts label="Schwierigkeit" value={g.cfg().lvl} onPick={v => { g.setCfg({ lvl: v }); close(); }} options={[1, 2, 3].map(k => [k, LEVELS[k], LVL[k]])} />;
@@ -229,7 +262,7 @@ function Games({ close }) {
   const c = g.cfg(), flip = k => { const off = c.off.includes(k) ? c.off.filter(x => x !== k) : [...c.off, k]; if (off.length < ALL.length) g.setCfg({ off }); else { toast('Ein Minispiel muss dabei sein.'); change(); } };
   return <><div class="rows">{ALL.map(k => <label class="switch gsw" key={k}><input type="checkbox" checked={!c.off.includes(k)} onChange={() => flip(k)} /><span><b>{GAMES[k].name}</b><small>{GAMES[k].rule}{GAMES[k].min ? ` Ab ${GAMES[k].min === 2 ? 'zwei' : 'drei'} Leuten.` : ''}</small></span><i /></label>)}</div><Btn onClick={close}>Fertig</Btn></>;
 }
-const PANEL = { menu: [() => 'Raum ' + G.code, Menu], me: ['Das bist du', Me], people: ['Mitspieler', People], rules: ['So geht’s', () => <Rules all />], invite: ['Leute dazuholen', Invite], sound: ['Fernseher und Ton', Sound], len: ['Wie lange?', Len], slow: ['Welches Tempo?', Slow], lvl: ['Wie schwer?', Lvl], dec: ['Aus welcher Zeit?', Dec], games: ['Welche Minispiele?', Games] };
+const PANEL = { menu: [() => 'Raum ' + G.code, Menu], me: ['Das bist du', Me], people: ['Mitspieler', People], rules: ['So geht’s', () => <Rules all />], invite: ['Leute dazuholen', Invite], sound: [() => g.far() ? 'Ton und Bild' : 'Fernseher und Ton', Sound], far: ['Wo spielt ihr?', Where], len: ['Wie lange?', Len], slow: ['Welches Tempo?', Slow], lvl: ['Wie schwer?', Lvl], dec: ['Aus welcher Zeit?', Dec], games: ['Welche Minispiele?', Games] };
 const Panel = ({ k, to }) => { const [t, C] = PANEL[k], close = () => to(''); return <Sheet title={typeof t === 'function' ? t() : t} onClose={close}><C close={close} to={to} /></Sheet>; };
 /* In Apps vom Home-Bildschirm verstummt auf manchen iPhones der Ton, bis man sie neu startet. In Safari läuft er. */
 export const NoSound = ({ short }) => isApp() && isIos ? <div class="note"><p>{!short && <b>Es kommt kein Ton. </b>}Das ist ein bekannter Fehler bei Apps vom Home-Bildschirm. Schließ die App ganz und öffne sie neu. Hilft das nicht, spiel in Safari weiter, dein Platz bleibt erhalten.</p><a class="btn ink" href={safariUrl(G.code ? g.moveUrl() : location.origin + PATH)}>In Safari weiterspielen</a></div>
@@ -245,6 +278,11 @@ function Help() {
       : g.meta().out === 'tv' && g.tvSound() && M.help ? <><h2>Der Fernseher braucht einen Klick.</h2><p>Klick dort einmal auf das Bild, dann läuft der Ton.</p><Btn onClick={go}>Erledigt</Btn></>
       : <><h2>Kurz antippen, dann geht es weiter.</h2><p>Der Browser gibt den Ton erst nach einem Fingertipp frei.</p><Btn onClick={go}>Weiterspielen</Btn></>}</section></div>;
   }
+  /* Zu Hause hilft sich jeder selbst, die anderen spielen so lange weiter */
+  if (g.far() && !G.mute && st === 'play') {
+    if (M.st === 'blocked' || M.st === 'paused') return <div class="shw"><section class="sheet helps"><h2>Kurz antippen, dann hörst du mit.</h2><p>Der Browser gibt den Ton erst nach einem Fingertipp frei.</p><Btn onClick={() => { mu.wakeUp(); if (M.st === 'blocked') mu.unlockAudio(); }}>Ton anschalten</Btn></section></div>;
+    if (M.bad > 1) return <div class="shw"><section class="sheet helps"><h2>Bei dir kommt kein Ton an.</h2><p>Prüf kurz Lautstärke, Stummschalter und Internet. Die anderen spielen weiter.</p><Btn onClick={() => { M.bad = 0; mu.rebuild(); sfxUnlock(); mu.unlockAudio(); mu.redo(); change(); }}>Nochmal versuchen</Btn><Btn kind="plain" onClick={() => { M.bad = 0; g.setMute(true); }}>Ohne Ton weiterspielen</Btn></section></div>;
+  }
   if (g.hostGone()) return <div class="toast stay"><p>Das Gerät des Admins ist weg.</p><Btn onClick={() => { sfxUnlock(); mu.unlockAudio(); g.takeOver(); }}>Ich übernehme</Btn></div>;
   return null;
 }
@@ -255,27 +293,29 @@ const FavPick = () => { const p = g.me() || {}; return <Chips label="Deine Musik
 function Lobby() {
   const y = useLobbyYear(), ps = g.players(), m = g.meta(), c = g.cfg(), [sheet, setSheet] = useState(''), open = k => () => setSheet(k);
   const n = ps.length, first = useRef(true), cnt = useRef(n), auto = useRef(m.out === 'tv');
-  useEffect(() => { if (!first.current && n > cnt.current && G.isHost && !g.tvOn()) play.join(n); first.current = false; cnt.current = n; }, [n]);
+  useEffect(() => { if (!first.current && n > cnt.current && (g.far() ? g.iSound() : G.isHost && !g.tvOn())) play.join(n); first.current = false; cnt.current = n; }, [n]);
   /* Ein freigeschalteter Fernseher übernimmt den Ton von selbst, umschalten geht jederzeit */
   useEffect(() => { if (G.isHost && g.tvSound() && !auto.current) { auto.current = true; if (m.out !== 'tv') { g.setMeta({ out: 'tv' }); toast('Der Ton kommt jetzt vom Fernseher.', 4000); } } }, [g.tvSound()]);
   const head = <Head sheet={sheet} setSheet={setSheet} />;
   if (!G.isHost) return <Frame y={y} head={head}>
     <div class="hello"><button type="button" aria-label="Name und Figur ändern" onClick={open('me')}><Token p={g.me()} cls="xl pop-in" /></button><h1>Du bist dabei, {g.me().name}.</h1><p>{g.hostName()} startet gleich.</p></div>
+    {g.far() && <MyTon />}
     <Crowd list={ps} />
     <section class="card"><h2>Deine Musikzeit?</h2><FavPick /><p class="hint">Solche Jahre kommen dann öfter.</p></section>
     <section class="card"><h2>So geht’s</h2><Rules /></section>
   </Frame>;
   const start = () => { sfxUnlock(); mu.unlockAudio(); if (g.iPlay()) mu.alive().then(ok => { if (!ok && G.room && g.iPlay()) { M.help = 'tot'; g.pause(); change(); } }); g.startGame(); scrollTo(0, 0); };
-  const tap = useGuard('lobby');
-  return <Frame y={y} head={head} cls="lob" dock={<div class="dk"><p class="dks">{n === 0 ? 'Noch ist niemand da.' : n === 1 ? g.me() ? 'Bisher bist nur du dabei.' : 'Eine Person ist dabei.' : `${n} Leute sind dabei.`}</p><Btn disabled={!n} onClick={tap(start)}>Spiel starten</Btn></div>}>
+  const tap = useGuard('lobby'), deaf = c.far ? ps.filter(([id, p]) => id !== pid && p.on !== false && !p.ton).map(([, p]) => p.name) : [];
+  return <Frame y={y} head={head} cls="lob" dock={<div class="dk"><p class="dks">{n === 0 ? 'Noch ist niemand da.' : n === 1 ? g.me() ? 'Bisher bist nur du dabei.' : 'Eine Person ist dabei.' : `${n} Leute sind dabei.`}{deaf.length > 0 && ` Ton fehlt noch bei ${deaf.length > 3 ? deaf.length + ' Leuten' : liste(deaf)}.`}</p><Btn disabled={!n} onClick={tap(start)}>Spiel starten</Btn></div>}>
     <div class="col"><section class="card"><Invite /></section>{n > 0 && <Crowd list={ps} onMe={open('me')} />}</div>
     <section class="card rows">
+      <Row label="Ort" value={ORT[c.far ? 1 : 0]} onClick={open('far')} />
       <Row label="Länge" value={`${c.len} Runden, ${mins()} Min.`} onClick={open('len')} />
       <Row label="Tempo" value={TEMPO[c.slow ? 1 : 0]} onClick={open('slow')} />
       <Row label="Musik" value={span(c.dec)} onClick={open('dec')} />
       <Row label="Schwierigkeit" value={LEVELS[c.lvl]} onClick={open('lvl')} />
       <Row label="Minispiele" value={c.off.length ? `${ALL.length - c.off.length} von ${ALL.length}` : 'Alle sechs'} onClick={open('games')} />
-      <Row label="Fernseher und Ton" value={g.tvOn() ? 'Verbunden' : ''} onClick={open('sound')} />
+      <Row label={c.far ? 'Ton und Bild' : 'Fernseher und Ton'} value={!c.far && g.tvOn() ? 'Verbunden' : ''} onClick={open('sound')} />
       {!g.me() && <Row label="Du leitest nur" value="Mitspielen" onClick={() => g.joinIn(true)} />}
     </section>
   </Frame>;
@@ -286,19 +326,24 @@ function Lobby() {
 function Final() {
   const tv = useRef(g.tvOn()).current, still = useRef(G.first || g.elapsed() > 9000).current, show = useAfter(4600, still || !tv), done = useAfter(tv ? 9000 : 3500, still);
   const pls = g.places(), win = pls.filter(x => x.place === 1), mine = pls.find(x => x.id === pid), aw = g.awards(), y = useLobbyYear(8000), [sheet, setSheet] = useState(''), songs = g.hist().slice(0, g.N() + 1).flatMap(q => q.s).filter((x, i, a) => a.indexOf(x) === i);
-  useEffect(() => { if (still) return; const t = setTimeout(() => { if (G.isHost && !g.tvOn()) { play.fanfare(); } if (win.some(x => x.id === pid) || !g.tvOn()) fx.sides(70); }, g.tvOn() ? 5000 : 500); return () => clearTimeout(t); }, []);
-  if (!show) return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} cls="ctrd"><div class="mid1"><h1>Schaut auf den Fernseher.</h1></div></Frame>;
+  useEffect(() => { if (still) return; const t = setTimeout(() => { if (g.far() ? g.iSound() : G.isHost && !g.tvOn()) play.fanfare(); if (win.some(x => x.id === pid) || !g.tvOn()) fx.sides(70); }, g.tvOn() ? 5000 : 500); return () => clearTimeout(t); }, []);
+  if (!show) return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} cls="ctrd"><div class="mid1"><h1>{g.look()}</h1></div></Frame>;
   return <Frame y={y} head={<Head sheet={sheet} setSheet={setSheet} />} dock={G.isHost && done && <div class="dk in"><div class="dkr"><Btn kind="glass" onClick={() => { sfxUnlock(); mu.unlockAudio(); g.extend(MORE); }}>Noch {MORE} Runden</Btn><Btn onClick={g.backToLobby}>Neues Spiel</Btn></div></div>}>
-    <section class="card fin">{win.length > 0 && <><span class="toks">{win.slice(0, 3).map(x => <Token key={x.id} p={x.p} cls="xl pop-in" />)}</span><h1>{win.some(x => x.id === pid) && win.length === 1 ? 'Du gewinnst!' : `${liste(win.map(x => x.p.name))} ${win.length > 1 ? 'gewinnen' : 'gewinnt'}!`}</h1><p>{punkte(win[0].p.score)}{mine && mine.place > 1 ? `. Du bist auf Platz ${mine.place}.` : ''}</p></>}</section>
-    <section class="card board"><ol>{pls.map(x => <li key={x.id} class={x.id === pid ? 'me' : ''}><b>{x.place}</b><Token p={x.p} /><span><strong>{x.id === pid ? 'Du' : x.p.name}</strong></span><i>{fp(x.p.score)}</i></li>)}</ol></section>
-    {aw.length > 0 && <section class="card"><h2>Auszeichnungen</h2><ul class="aw">{aw.slice(0, 4).map(a => <li key={a.k}><span class="toks">{a.who.map(z => <Token key={z.id} p={z.p} />)}</span><span><strong>{a.name}</strong><small>{liste(a.who.map(z => z.p.name))}: {a.txt}</small></span></li>)}</ul></section>}
+    {G.duo ? mine && <section class="card fin"><span class="toks"><Token p={mine.p} cls="xl pop-in" /></span><h1>{mine.place === 1 ? win.length > 1 ? 'Du gewinnst mit!' : 'Du gewinnst!' : `Platz ${mine.place}`}</h1><p>{punkte(mine.p.score)}</p></section> : <section class="card fin">{win.length > 0 && <><span class="toks">{win.slice(0, 3).map(x => <Token key={x.id} p={x.p} cls="xl pop-in" />)}</span><h1>{win.some(x => x.id === pid) && win.length === 1 ? 'Du gewinnst!' : `${liste(win.map(x => x.p.name))} ${win.length > 1 ? 'gewinnen' : 'gewinnt'}!`}</h1><p>{punkte(win[0].p.score)}{mine && mine.place > 1 ? `. Du bist auf Platz ${mine.place}.` : ''}</p></>}</section>}
+    {!G.duo && <section class="card board"><ol>{pls.map(x => <li key={x.id} class={x.id === pid ? 'me' : ''}><b>{x.place}</b><Token p={x.p} /><span><strong>{x.id === pid ? 'Du' : x.p.name}</strong></span><i>{fp(x.p.score)}</i></li>)}</ol></section>}
+    {!G.duo && aw.length > 0 && <section class="card"><h2>Auszeichnungen</h2><ul class="aw">{aw.slice(0, 4).map(a => <li key={a.k}><span class="toks">{a.who.map(z => <Token key={z.id} p={z.p} />)}</span><span><strong>{a.name}</strong><small>{liste(a.who.map(z => z.p.name))}: {a.txt}</small></span></li>)}</ul></section>}
     {songs.length > 0 && <section class="card sgs"><h2>Die Songs des Abends</h2><ul>{songs.map(id => { const s = BYID[id]; return <li key={id}><Sleeve n="" st="r" cv={g.cover(id)} /><span><strong>{shortTitle(s.t)}</strong><small>{fullArtist(s.a)}, {s.y}</small><p class="lks"><a href={mu.appleLink(s)} target="_blank" rel="noopener">Apple Music</a><a href={mu.spotifyLink(s)} target="_blank" rel="noopener">Spotify</a></p></span></li>; })}</ul></section>}
   </Frame>;
 }
 
 /* ---------- Auswahl der Ansicht ---------- */
+let said = '';
 export function Phone() {
-  useEffect(() => { if (G.room && G.isHost) mu.drive(!G.tap); mu.preloadCovers(); });
+  useEffect(() => {
+    mu.drive(!G.tap); mu.preloadCovers();
+    /* Der Admin sieht in der Lobby, bei wem der Ton schon läuft */
+    if (M.free && g.far() && g.me() && !g.me().ton && said !== G.code) { said = G.code; g.setTon(); }
+  });
   if (G.fatal) return <Frame y={1974} head={<Logo />}><section class="card"><h1>Keine Verbindung</h1><p>{G.fatal}</p><Btn onClick={() => location.reload()}>Nochmal versuchen</Btn></section></Frame>;
   if (!G.ready || (G.code && !G.room)) return <Frame y={1974} head={<Logo />} cls="ctrd"><div class="look"><Device year={1974} on /><p>Platte wird aufgelegt …</p></div></Frame>;
   if (!G.room) return G.view === 'create' ? <Create /> : G.view === 'join' ? <Join code={g.cleanCode(params.get('r')).length === 4 ? g.cleanCode(params.get('r')) : ''} /> : G.view === 'tvjoin' ? <TvJoin /> : <Home />;

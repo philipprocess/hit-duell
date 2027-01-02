@@ -1,7 +1,8 @@
 /* Klangeffekte, live erzeugt (keine Dateien). Laufen auf dem Fernseher, ohne Fernseher auf dem Handy des Admins. */
 import { ls } from './util.js';
 let ctx = null, out = null, noise = null;
-export const sfx = { on: ls.get('hd-sfx') !== '0', ready: false };
+/* hush: Dieses Gerät soll gerade gar nichts von sich geben */
+export const sfx = { on: ls.get('hd-sfx') !== '0', ready: false, hush: false };
 export function sfxSet(v) { sfx.on = v; ls.set('hd-sfx', v ? '1' : '0'); }
 export function sfxUnlock() {
   try {
@@ -13,7 +14,7 @@ export function sfxUnlock() {
     ctx.resume(); sfx.ready = true;
   } catch (e) {}
 }
-const go = () => sfx.on && ctx && ctx.state === 'running';
+const go = () => sfx.on && !sfx.hush && ctx && ctx.state === 'running';
 function tone(f, t = 0, d = .2, { type = 'sine', v = .3, to = 0, a = .005 } = {}) {
   const o = ctx.createOscillator(), g = ctx.createGain(), s = ctx.currentTime + t; o.type = type; o.frequency.setValueAtTime(f, s); if (to) o.frequency.exponentialRampToValueAtTime(to, s + d);
   g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(v, s + a); g.gain.exponentialRampToValueAtTime(.0008, s + d); o.connect(g); g.connect(out); o.start(s); o.stop(s + d + .03);

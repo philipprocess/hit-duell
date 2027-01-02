@@ -12,7 +12,9 @@ if (/^[a-z0-9]{4,16}$/.test(params.get('pid') || '')) pid0 = params.get('pid');
 export const pid = pid0;
 const INST = rid(6); /* dieses Fenster */
 
-export const G = { ready: false, fatal: '', code: null, room: null, isHost: false, tv: false, view: 'home', link: true, toast: '', first: true, tap: false };
+export const G = { ready: false, fatal: '', code: null, room: null, isHost: false, tv: false, view: 'home', link: true, toast: '', first: true, tap: false, mute: false, ton: false, duo: false };
+/* Diese Seite ist nur das Bühnenbild neben den Antworten, siehe Stage in main.jsx */
+export const INSET = params.get('mit') === '1';
 let paint = () => {};
 export const onChange = f => { paint = f; };
 export const change = () => paint();
@@ -21,14 +23,17 @@ export function toast(msg, ms = 2800) { G.toast = msg; change(); clearTimeout(to
 export const now = () => store ? store.serverNow() : Date.now();
 
 /* ---------- Einstellungen ---------- */
-export const CFG0 = { v: 2, dec: [1980, 1990, 2000, 2010, 2020], lvl: 1, len: 24, slow: 1, off: [] };
+export const CFG0 = { v: 2, dec: [1980, 1990, 2000, 2010, 2020], lvl: 1, len: 24, slow: 1, far: 0, off: [] };
 /* Ältere gespeicherte Einstellungen behalten Jahrzehnte, Stufe und Minispiele, bekommen aber die neuen Längen und das ruhige Tempo */
 const clean = c => ({ ...CFG0, ...c, ...(c && c.v === 2 ? null : { v: 2, len: CFG0.len, slow: CFG0.slow }), dec: Array.isArray(c && c.dec) && c.dec.length ? c.dec : CFG0.dec, off: Array.isArray(c && c.off) ? c.off : [] });
 const parse = s => { try { return clean(JSON.parse(s)); } catch (e) { return clean({}); } };
 let cfgS = null, cfgV = null;
 export const cfg = () => { const s = at(G.room, 'meta', 'cfg') || ''; if (s !== cfgS) { cfgS = s; cfgV = parse(s); } return cfgV; };
 export const savedCfg = () => parse(ls.get('hd-cfg') || '');
-export function setCfg(patch) { const c = clean({ ...cfg(), ...patch }), s = JSON.stringify(c); ls.set('hd-cfg', s); return setMeta({ cfg: s }); }
+/* „Jeder zu Hause“ gilt nur für diesen Raum. Sonst dröhnten beim nächsten Abend im selben Zimmer alle Handys. */
+export function setCfg(patch) { const c = clean({ ...cfg(), ...patch }); ls.set('hd-cfg', JSON.stringify({ ...c, far: 0 })); return setMeta({ cfg: JSON.stringify(c) }); }
+/* Jeder zu Hause: Alle sind im Call, und die Musik läuft auf jedem Gerät gleichzeitig */
+export const far = () => !!G.room && !!cfg().far;
 
 /* ---------- Lesen ---------- */
 export const meta = () => G.room.meta;
@@ -68,15 +73,25 @@ export function worldYear() {
 }
 /* Plätze mit Gleichstand: 1, 1, 3 … */
 export function places(list = ranked()) { let place = 0, prev = null; return list.map(([id, p], i) => { if ((p.score || 0) !== prev) { place = i + 1; prev = p.score || 0; } return { id, p, place }; }); }
-export const tvOn = () => Object.keys((G.room && G.room.tv) || {}).length > 0;
-export const tvSound = () => Object.values((G.room && G.room.tv) || {}).some(t => t && t.snd);
+export const tvs = () => Object.keys((G.room && G.room.tv) || {}).length > 0;
+/* Zu Hause sieht jeder nur sein eigenes Gerät: Ein Handy zeigt alles selbst, am Computer steht die Bühne direkt daneben */
+export const tvOn = () => far() ? G.duo : tvs();
+export const look = () => G.duo ? 'Schau auf die Bühne.' : 'Schaut auf den Fernseher.';
+export const tvSound = () => !far() && Object.values((G.room && G.room.tv) || {}).some(t => t && t.snd);
 /* Welches Gerät macht die Musik? Ohne freigeschalteten Fernseher immer das des Admins. */
 export const tvPlays = () => !!G.room && meta().out === 'tv' && tvSound();
 const tvBoss = () => Object.entries((G.room && G.room.tv) || {}).filter(([, t]) => t && t.snd).map(([id]) => id).sort()[0];
-export const iPlay = () => !!G.room && (G.tv ? tvPlays() && tvBoss() === G.tvId : G.isHost && meta().hi === INST && !tvPlays());
+export const iPlay = () => !!G.room && (far() ? G.tv ? G.ton : !G.mute && !otherWindow() : G.tv ? tvPlays() && tvBoss() === G.tvId : G.isHost && meta().hi === INST && !tvPlays());
 /* Effekte kommen vom Fernseher, ohne Fernseher vom Gerät des Admins */
-export const iSound = () => !!G.room && (G.tv || (G.isHost && !tvSound()));
-export const soundReport = (k, s) => store.update(G.code, { 'g/sr': { k, s, w: G.tv ? 'tv' : 'host' } });
+export const iSound = () => !!G.room && (far() ? G.tv ? G.ton : !G.mute : G.tv || (G.isHost && !tvSound()));
+export const soundReport = (k, s) => far() ? G.tv ? null : store.update(G.code, { ['g/rd/' + pid]: { k, s } }) : store.update(G.code, { 'g/sr': { k, s, w: G.tv ? 'tv' : 'host' } });
+/* Musik nur auf diesem Gerät aus, gilt bis zum nächsten Raum */
+export const setMute = v => { G.mute = !!v; if (v) ls.set('hd-mute', G.code); else ls.del('hd-mute'); change(); };
+export const setTon = () => store.update(G.code, { ['players/' + pid + '/ton']: 1 });
+/* Jeder zu Hause: wer sich für den laufenden Song noch nicht gemeldet hat */
+const house = () => { const ids = players().filter(([, p]) => p.on !== false).map(([id]) => id), h = meta().host; return ids.includes(h) ? ids : [h, ...ids]; };
+const heard = id => { const r = at(G.room, 'g', 'rd', id), c = S().snd; return r && c && r.k === c.k ? r.s : ''; };
+export const tuning = () => house().filter(id => !heard(id) && at(G.room, 'players', id, 'name'));
 export const saveCovers = o => { const p = {}; for (const id in o) if (!cover(id)) p['cv/' + id] = o[id]; if (Object.keys(p).length) store.update(G.code, p); };
 
 /* ---------- Auszeichnungen über das ganze Spiel ---------- */
@@ -103,7 +118,7 @@ export function awards() {
 const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => CODE_CH[b % CODE_CH.length]).join('');
 export const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-const keep = () => (LOCAL ? '&local=1' : '') + (params.get('pid') ? '&pid=' + params.get('pid') : '') + (params.get('app') ? '&app=1' : '');
+const keep = () => (INSET ? '&mit=1' : '') + (LOCAL ? '&local=1' : '') + (params.get('pid') ? '&pid=' + params.get('pid') : '') + (params.get('app') ? '&app=1' : '');
 export const joinUrl = () => location.origin + PATH + '?r=' + G.code + (LOCAL ? '&local=1' : '');
 export const tvUrl = () => location.origin + PATH + '?tv=1&r=' + G.code + (LOCAL ? '&local=1' : '');
 /* Derselbe Platz in einem anderen Browser: für den Umzug von der App nach Safari, falls dort der Ton hakt */
@@ -139,7 +154,7 @@ export const lastRoom = () => { try { const x = JSON.parse(ls.get('hd-last') || 
 export const forget = () => ls.del('hd-last');
 export function enter(c) {
   ls.set('hd-last', JSON.stringify({ c, t: Date.now() }));
-  G.code = c; G.room = null; let pres = false, n = 0; setUrl('r=' + c + keep());
+  G.code = c; G.room = null; G.mute = ls.get('hd-mute') === c; let pres = false, n = 0; setUrl('r=' + c + keep());
   if (unwatch) unwatch();
   unwatch = store.watch(c, v => {
     if (!v || !v.meta) { goHome(G.isHost ? '' : 'Der Admin hat das Spiel beendet.'); return; }
@@ -147,7 +162,7 @@ export function enter(c) {
     const inRoom = !!at(v, 'players', pid, 'name');
     if (!pres && inRoom) { pres = true; stopPres = store.presence(c, pid); }
     if (pres && !inRoom) { pres = false; stopPresence(); }
-    if (G.isHost && !hostPres) { hostPres = store.hostPresence(c); store.update(c, { 'meta/hi': INST }); if (v.meta.status === 'play' && !tvPlays()) G.tap = true; /* nach dem Neuladen braucht der Ton hier erst wieder einen Fingertipp */ }
+    if (G.isHost && !hostPres) { hostPres = store.hostPresence(c); store.update(c, { 'meta/hi': INST }); if (v.meta.status === 'play' && !tvPlays() && !hot()) G.tap = true; /* nach dem Neuladen braucht der Ton hier erst wieder einen Fingertipp */ }
     if (!G.isHost && hostPres) { hostPres(); hostPres = null; }
     change();
   }, e => { G.fatal = 'Verbindung zum Spiel fehlgeschlagen: ' + e.message; change(); });
@@ -158,11 +173,11 @@ export function enterTv(c) {
   if (unwatch) unwatch();
   unwatch = store.watch(c, v => {
     if (!v || !v.meta) { G.room = null; G.tvEnded = true; if (stopTv) { try { stopTv(); } catch (e) {} stopTv = null; } change(); return; }
-    G.room = v; G.first = ++n === 1; if (!stopTv) { stopTv = () => {}; stopTv = store.tvPresence(c, id, { on: true, snd: false }); }
+    G.room = v; G.first = ++n === 1; if (!stopTv && !INSET) { stopTv = () => {}; stopTv = store.tvPresence(c, id, { on: true, snd: false }); }
     change();
   }, e => { G.fatal = 'Verbindung zum Spiel fehlgeschlagen: ' + e.message; change(); });
 }
-export const tvSay = patch => { if (!G.code || !G.tvId) return; const p = {}; for (const k in patch) p['tv/' + G.tvId + '/' + k] = patch[k]; store.update(G.code, p); };
+export const tvSay = patch => { if (!G.code || !G.tvId || INSET) return; const p = {}; for (const k in patch) p['tv/' + G.tvId + '/' + k] = patch[k]; store.update(G.code, p); };
 export function goHome(msg) {
   if (!G.tv) forget();
   if (unwatch) unwatch(); unwatch = null; stopPresence(); if (hostPres) { try { hostPres(); } catch (e) {} hostPres = null; } if (stopTv) { try { stopTv(); } catch (e) {} stopTv = null; }
@@ -173,14 +188,16 @@ export async function leaveGame() { const c = G.code; stopPresence(); try { awai
 export async function endGame() { const c = G.code; if (unwatch) unwatch(); unwatch = null; try { await store.remove(c); } catch (e) { toast('Beenden hat nicht geklappt: ' + e.message); return; } goHome('Spiel beendet.'); }
 export const removePlayer = id => store.update(G.code, { ['players/' + id]: null });
 export const setMeta = patch => { const p = {}; for (const k in patch) p['meta/' + k] = patch[k]; return store.update(G.code, p); };
+/* Jeder zu Hause: Hier läuft die Musik schon, wer übernimmt, muss nichts mehr freigeben */
+const hot = () => far() && M.free;
 /* Ist das Gerät des Admins länger weg, kann jemand anderes übernehmen */
 export const hostGone = () => { const t = at(G.room, 'meta', 'gone'); return !G.isHost && !!t && now() - t > 12000; };
-export const takeOver = () => { G.tap = true; return setMeta({ host: pid, hi: INST, gone: null, out: 'host' }); };
+export const takeOver = () => { G.tap = !hot(); return setMeta({ host: pid, hi: INST, gone: null, out: 'host' }); };
 export const otherWindow = () => G.isHost && meta().hi && meta().hi !== INST;
 export const thisWindow = () => { G.tap = meta().status === 'play'; return setMeta({ hi: INST }); };
 
 /* ---------- Was Mitspieler schicken ---------- */
-export const answer = v => { const s = S(); return store.update(G.code, { ['an/' + N() + '/' + (s.k || 0) + '/' + pid]: { v, t: Math.max(0, Math.round(now() - s.t0)) } }); };
+export const answer = v => { const s = S(); return store.update(G.code, { ['an/' + N() + '/' + (s.k || 0) + '/' + pid]: { v, t: Math.max(0, Math.round(now() - s.t0 - (far() ? M.late : 0))) } }); };
 export const unlock = () => store.update(G.code, { ['an/' + N() + '/' + (S().k || 0) + '/' + pid]: null });
 export const setJoker = v => store.update(G.code, { ['jk/' + pid]: v ? N() : null });
 export const like = v => store.update(G.code, { ['lk/' + N() + '/' + pid]: v ? 1 : null });
@@ -225,11 +242,12 @@ export async function startGame() {
 const phase = (ph, T, x) => upd({ 'g/ph': ph, 'g/t0': now(), 'g/T': T, ...x });
 async function goStep(k) {
   const q = Q(), sp = ru.stepOf(q, k, env()), id = sp.kind === 'rank' ? q.s[0] : sp.song, base = { 'g/k': k, 'g/c': 0 };
-  E.all = 0; E.bad = 0;
-  if (id) await phase('load', 0, { ...base, 'g/sr': null, ...sound(id, { st: 'play', ...(sp.cut ? { cut: sp.cut } : {}) }) });
+  E.all = 0; E.bad = 0; E.first = 0;
+  /* w: Zu Hause lädt jedes Gerät erst stumm vor und wartet auf die gemeinsame Startzeit */
+  if (id) await phase('load', 0, { ...base, 'g/sr': null, 'g/rd': null, ...sound(id, { st: 'play', ...(far() ? { w: 1 } : {}), ...(sp.cut ? { cut: sp.cut } : {}) }) });
   else await phase('ask', sp.T, { ...base, ...(sp.kind === 'sing' ? { 'g/snd/mu': 1 } : sp.kind === 'vote' ? { 'g/snd/mu': null } : {}) });
 }
-const E = { busy: false, all: 0, bad: 0, fails: 0 };
+const E = { busy: false, all: 0, bad: 0, fails: 0, first: 0, lazy: {} };
 const ready = () => G.isHost && G.room && meta().status === 'play' && meta().hi === INST && !G.tap && Q() && !at(G.room, 'g', 'pz');
 
 async function tick() {
@@ -240,8 +258,8 @@ async function tick() {
     else if (s.ph === 'gold') { if (due) await goStep(ru.firstStep(q, env())); }
     else if (s.ph === 'load') await loading(s, t);
     else if (s.ph === 'ask') await asking(s, q, t);
-    else if (s.ph === 'show') { if (due) await after(); else if (!s.T) await interlude(s, t); }
-    else if (s.ph === 'table') { if (due) await startRound(N() + 1, s.N); else if (!s.T) await interlude(s, t); }
+    else if (s.ph === 'show') { if (due) await after(); else if (!s.T) await linger(s, t); }
+    else if (s.ph === 'table') { if (due) await startRound(N() + 1, s.N); else if (!s.T) await linger(s, t); }
   } catch (e) { console.error(e); } finally { E.busy = false; }
 }
 setInterval(tick, 120);
@@ -255,27 +273,42 @@ async function interlude(s, t) {
   const id = from[Math.floor(Math.random() * from.length)]; passed.push(id); if (passed.length > 40) passed.shift(); await upd(sound(id, { st: 'play', rf: 1 }));
 }
 
+/* Im Call wird geredet: Dort läuft der Song nur noch kurz weiter, dann ist Ruhe */
+const HUSH = 14000;
+const linger = (s, t) => !far() ? interlude(s, t) : s.snd && s.snd.st === 'play' && t - s.t0 > (s.ph === 'show' ? 2 : 1) * HUSH ? upd(sound('', { st: 'stop' })) : null;
+
+/* Zu Hause: Sobald alle vorgeladen haben, setzen alle Geräte im selben Moment ein. Auf einen Nachzügler warten wir kurz, er steigt dann mitten im Song ein.
+   Wer zweimal nicht fertig wurde, hält niemanden mehr auf, bis sein Gerät sich wieder meldet. */
+const LEAD = 700, WAIT = 3500;
+async function gather(s, t) {
+  const ids = house(), got = id => heard(id), good = ids.filter(id => got(id) === 'on' || got(id) === 'mut'), open = ids.filter(id => !got(id) && !(E.lazy[id] > 1));
+  good.forEach(id => { E.lazy[id] = 0; });
+  if (good.length) { E.first = E.first || t; if (open.length && t - E.first < WAIT) return true; open.forEach(id => { E.lazy[id] = (E.lazy[id] || 0) + 1; }); E.fails = 0; M.help = ''; const go = now() + LEAD; await phase('ask', step().T, { 'g/t0': go, 'g/snd/go': go }); return true; }
+  /* Ist der Ton überall noch gesperrt, zeigt jedes Gerät seinen Hinweis, und wir warten auf den ersten Tipp */
+  return ids.some(id => got(id) === 'blk') || (open.length > 0 && t - s.t0 < 9000);
+}
 /* Die Uhr startet erst, wenn die Musik wirklich läuft */
 async function loading(s, t) {
-  const sp = step(), r = s.sr;
+  if (far() && await gather(s, t)) return;
+  const sp = step(), r = far() ? { k: s.snd.k, s: 'err' } : s.sr;
   if (r && r.k === s.snd.k && r.s === 'on') { E.fails = 0; M.help = ''; await phase('ask', sp.T); return; }
   if (r && r.k === s.snd.k && r.s === 'blk') { M.help = 'blk'; change(); return; }
   if (r && r.k === s.snd.k && r.s === 'tot') { M.help = 'tot'; await upd({ 'g/pz': now() }); change(); return; }
   /* net = Nachschlagen klappt nicht (Internet), err = nur dieser eine Song klemmt */
   if ((r && r.k === s.snd.k && (r.s === 'err' || r.s === 'net')) || t - s.t0 > 9000) {
-    if (++E.bad < 2) { await phase('load', 0, { 'g/sr': null, ...sound(s.snd.id, { st: 'play', re: 1, ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); return; }
+    if (++E.bad < 2) { await phase('load', 0, { 'g/sr': null, 'g/rd': null, ...sound(s.snd.id, { st: 'play', re: 1, ...(s.snd.w ? { w: 1 } : {}), ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); return; }
     if (++E.fails > 1 || (r && r.s === 'net')) { E.fails = 0; M.help = 'err'; await upd({ 'g/pz': now() }); change(); return; }
     /* Ein einzelner Song ohne Ton: Sortieren und Vergleichen gehen auch still, alles andere wird übersprungen */
     if (sp.kind === 'rank' || sp.kind === 'more') await phase('ask', sp.T); else { toast('Eine Hörprobe lädt nicht. Weiter geht’s.'); await after(true); }
   }
 }
 async function asking(s, q, t) {
-  const sp = step(), e = t - s.t0, over = e >= s.T + (sp.who && !sp.who.length ? 0 : ru.GRACE);
+  const sp = step(), e = Math.max(0, t - s.t0), over = e >= s.T + (sp.who && !sp.who.length ? 0 : ru.GRACE);
   if (sp.kind === 'rank') { const c = Math.floor(e / sp.clip) % q.s.length; if (c !== (s.c || 0) && e < s.T) await upd({ 'g/c': c, ...sound(q.s[c], { st: 'play' }) }); }
   /* Alle fertig: kurz durchatmen, und im gemütlichen Tempo den Song erst noch ein Stück laufen lassen */
   const a = ans(), miss = missing(), some = expected(sp).length > 0, slow = cfg().slow, solved = sp.kind === 'duel' && sp.who.some(id => a[id] && sp.opts[a[id].v] === sp.song);
   if (over) return resolve();
-  if (some && (!miss.length || solved) && Object.keys(a).length) { E.all = E.all || t; if (t - E.all >= (solved ? 400 : ru.settleMs(slow)) && e >= ru.hearMs(sp, slow)) return resolve(); } else E.all = 0;
+  if (some && (!miss.length || solved) && Object.keys(a).length) { E.all = E.all || t; if (t - E.all >= (solved ? far() ? 900 : 400 : ru.settleMs(slow)) && e >= ru.hearMs(sp, slow)) return resolve(); } else E.all = 0;
 }
 async function resolve() {
   const n = N(), s = S(), k = s.k || 0, q = Q(), e = env(), sp = ru.stepOf(q, k, e), a = ans(), scores = {}; players().forEach(([id, p]) => { scores[id] = p.score || 0; });
@@ -312,10 +345,10 @@ const act = f => async (...a) => { for (let i = 0; E.busy && i < 40; i++) await 
 export const where = () => { const s = S(); return [s.n || 0, s.ph === 'load' ? 'ask' : s.ph, s.k || 0].join(); };
 /* „Weiter“: je nach Phase der nächste sinnvolle Schritt. Mit „von“ nur, wenn das Spiel noch dort steht: So überspringt ein doppelter Tipp nichts. */
 export const skip = act(async von => { if (von && von !== where()) return; const s = S(); if (s.pz) await unpause(); if (s.ph === 'intro') await intro(); else if (s.ph === 'gold') await goStep(ru.firstStep(Q(), env())); else if (s.ph === 'ask' || s.ph === 'load') await resolve(); else if (s.ph === 'show') await after(); else if (s.ph === 'table') await startRound(N() + 1, s.N); });
-const unpause = () => { const s = S(); return upd({ 'g/pz': null, 'g/t0': s.t0 + (now() - s.pz) }); };
+const unpause = () => { const s = S(), d = now() - s.pz, c = s.snd || {}; return upd({ 'g/pz': null, 'g/t0': s.t0 + d, ...(c.at ? { 'g/snd/at': c.at + d } : {}), ...(c.go ? { 'g/snd/go': c.go + d } : {}) }); };
 export const pause = act(() => S().pz ? unpause() : upd({ 'g/pz': now() }));
 export const resume = act(() => S().pz ? unpause() : null);
-export const retrySound = act(async () => { M.help = ''; G.tap = false; E.bad = 0; E.fails = 0; change(); const s = S(); if (s.pz) await unpause(); if (s.ph === 'load') await phase('load', 0, { 'g/sr': null, ...sound(s.snd.id, { st: 'play', ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); });
+export const retrySound = act(async () => { M.help = ''; G.tap = false; E.bad = 0; E.fails = 0; E.first = 0; change(); const s = S(); if (s.pz) await unpause(); if (s.ph === 'load') await phase('load', 0, { 'g/sr': null, 'g/rd': null, ...sound(s.snd.id, { st: 'play', ...(s.snd.w ? { w: 1 } : {}), ...(s.snd.cut ? { cut: s.snd.cut } : {}) }) }); });
 /* Früher aufhören: Die nächste Runde wird das Finale */
 export const finaleNext = act(async () => { if (N() + 2 < S().N) await upd({ 'g/N': N() + 2 }); });
 /* Spiel beenden: zur Siegerehrung, oder zurück in die Lobby, wenn noch niemand Punkte hat */

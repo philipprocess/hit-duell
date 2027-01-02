@@ -26,9 +26,10 @@ function step(now) {
   if (parts.length || now < until) raf = requestAnimationFrame(step); else { raf = 0; cx.clearRect(0, 0, W, H); }
 }
 export const fx = {
+  off: false, /* steht die Bühne daneben, feiert nur sie */
   colors(c) { cols = c; },
   /* Stoß aus einem Punkt (Anteile der Bildschirmgröße) */
-  burst(x = .5, y = .4, n = 90) { if (calm()) return; open(); const f = Math.min(W, H); for (let i = 0; i < n; i++) { const a = rnd(-Math.PI, 0), s = rnd(.5, 1.7) * f; parts.push({ k: 'c', x: W * x, y: H * y, vx: Math.cos(a) * s * .8, vy: Math.sin(a) * s, s: rnd(7, 15) * Math.max(.8, f / 720), a: rnd(0, 6), w: rnd(3, 9), t: 0, c: cols[i % cols.length], o: Math.random() < .25 }); } run(); },
+  burst(x = .5, y = .4, n = 90) { if (calm() || this.off) return; open(); const f = Math.min(W, H); for (let i = 0; i < n; i++) { const a = rnd(-Math.PI, 0), s = rnd(.5, 1.7) * f; parts.push({ k: 'c', x: W * x, y: H * y, vx: Math.cos(a) * s * .8, vy: Math.sin(a) * s, s: rnd(7, 15) * Math.max(.8, f / 720), a: rnd(0, 6), w: rnd(3, 9), t: 0, c: cols[i % cols.length], o: Math.random() < .25 }); } run(); },
   sides(n = 70) { this.burst(0, .75, n); this.burst(1, .75, n); },
   fireworks(ms = 12000, silent) { if (calm()) return; open(); quiet = !!silent; until = performance.now() + ms; next = 0; run(); },
   stop() { until = 0; parts = []; }
